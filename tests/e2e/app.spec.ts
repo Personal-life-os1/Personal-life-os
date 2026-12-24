@@ -412,6 +412,21 @@ test('a chosen font is used for Pashto text, sized to fit', async () => {
 })
 test('lock, wrong password, recovery', async () => {
   await page.getByRole('button', { name: 'Profile' }).click(); await page.getByRole('menuitem', { name: 'Lock' }).click()
+  const seen = new Set<string>()
+  for (const [w, d] of [[1440, 1], [1440, 2], [1440, 3], [1440, 4], [1440, 5], [1440, 6], [1040, 7], [1040, 8], [1040, 9], [1040, 10], [1040, 11], [1040, 12]]) {
+    await page.setViewportSize({ width: w, height: 900 })
+    await page.clock.setFixedTime(new Date(2027, 0, d, 9))
+    await page.reload()
+    const verse = page.locator('[data-verse]')
+    await expect(verse).toBeVisible()
+    await page.waitForTimeout(400)
+    seen.add(await verse.innerText())
+    // One line, whole, and inside its panel.
+    expect(await verse.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); const b = e.closest('aside')!.getBoundingClientRect(), t = r.getBoundingClientRect(), s = parseFloat(getComputedStyle(e).fontSize); return [t.height < s * 3, t.left >= b.left + 40, t.right <= b.right - 40, s >= 15] }), `verse ${d} at ${w}`).toEqual([true, true, true, true])
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/verse-${String(d).padStart(2, '0')}.png` })
+  }
+  expect(seen.size).toBe(6)
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.locator('#g-password').fill('nope-nope')
   await page.getByRole('button', { name: 'Unlock' }).click()
   await expect(page.getByRole('alert')).toHaveText('Wrong password')
