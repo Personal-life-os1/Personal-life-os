@@ -1,6 +1,7 @@
-import { ArrowLeftRight, Bell, BookOpen, CalendarDays, ChartColumn, CheckCheck, Coins, FileText, HandCoins, Landmark, LayoutDashboard, ListChecks, Lock, PiggyBank, Plus, Receipt, Repeat, Search, Settings as Gear, ShieldCheck, Target, UserRound, Wallet, House } from 'lucide-react'
+import { ArrowLeftRight, Bell, BookOpen, Calculator as CalcIcon, CalendarDays, ChartColumn, CheckCheck, Coins, FileText, HandCoins, Landmark, LayoutDashboard, ListChecks, Lock, PiggyBank, Plus, Receipt, Repeat, Search, Settings as Gear, ShieldCheck, Target, UserRound, Wallet, House } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Direction, Popover as P } from 'radix-ui'
+import { Calculator } from './components/calculator'
 import { FormDialog } from './components/forms'
 import { Button, IconButton, Menu, Modal, cn, type Icon } from './components/ui'
 import { call, osNotify, type Row } from './lib/api'
@@ -176,7 +177,7 @@ function Sidebar({ page, go }: { page: string; go: (p: string) => void }) {
 
 function TopBar({ onLock }: { onLock: () => void }) {
   const { openForm } = useApp()
-  const [find, setFind] = useState(false)
+  const [find, setFind] = useState(false), [calc, setCalc] = useState(false)
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.code === 'KeyK') { e.preventDefault(); setFind(true) } }
     window.addEventListener('keydown', f)
@@ -187,9 +188,11 @@ function TopBar({ onLock }: { onLock: () => void }) {
     <header className="noprint flex h-14 shrink-0 items-center gap-3 border-b bg-surface px-6">
       <button onClick={() => setFind(true)} className="input flex max-w-md flex-1 items-center gap-3 text-soft"><Search size={16} /><span className="flex-1 truncate">{t('Search everything')}</span><kbd dir="ltr" className="rounded border px-1.5 font-sans text-xs">Ctrl K</kbd></button>
       <div className="ms-auto hidden text-end text-[13px] leading-snug xl:block"><p className="font-medium">{fmtDate(today())}</p><p className="text-soft">{others.map((c, i) => <bdi key={c} className={i ? 'ms-2 border-s ps-2' : ''}>{fmtDate(today(), c)}</bdi>)}</p></div>
+      <IconButton icon={CalcIcon} label={t('Calculator')} aria-pressed={calc} className={cn('size-8.5', calc && 'bg-raised text-goldink')} onClick={() => setCalc(!calc)} />
       <Notifications />
       <IconButton icon={Lock} label={t('Lock')} className="size-8.5" onClick={onLock} />
       <Menu trigger={<Button v="gold"><Plus size={16} />{t('Quick add')}</Button>} items={QUICK.map((q) => ({ label: t('quick:' + q), run: () => openForm(q) }))} />
+      {calc && <Calculator onClose={() => setCalc(false)} />}
       {find && <GlobalSearch onClose={() => setFind(false)} />}
     </header>
   )

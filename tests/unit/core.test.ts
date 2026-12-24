@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { schemaFor } from '../../src/components/forms'
+import { calculate, pretty, toText } from '../../src/lib/calc'
 import { addMonths, fmtDate, lastMonths, monthEnd, monthOf, monthStart, parts, weekStart, yearOf } from '../../src/lib/dates'
 import { codes, dict } from '../../src/lib/dict'
 import { cleanNumber, compact, money, num, plain, setCurrencies } from '../../src/lib/format'
@@ -70,6 +71,16 @@ describe('numbers', () => {
     for (const s of ['۱۲٬۳۴۵٫۵۰', '١٢٬٣٤٥٫٥٠', '12,345.50', ' 12345.50 ']) expect(cleanNumber(s)).toBe('12345.50')
   })
   it('round-trips minor units', () => { for (const v of [0, 5, 100, 1010, 123456, -250]) expect(Math.round(+plain(v, 'USD') * 100)).toBe(v); expect(plain(1000, 'USD')).toBe('10'); expect(plain(1000, 'IRR')).toBe('1000'); expect(compact(1250000, 'USD')).toBe('13K') })
+})
+
+describe('calculator', () => {
+  const c = (s: string, d?: number) => { const v = calculate(s); return v && toText(v, d) }
+  it('is exact and follows the usual order', () => {
+    for (const [x, r] of [['0.1+0.2', '0.3'], ['10÷3×3', '10'], ['2+3×4', '14'], ['(2+3)×4', '20'], ['−5+2', '-3'], ['2×-3', '-6'], ['200+10%', '220'], ['200−10%', '180'], ['200×10%', '20'], ['50%', '0.5'], ['100+50×10%', '105'], ['1,250.50×2', '2501'], ['۱۲٫۵+۷٫۵', '20'], ['١٠٪', '0.1'], ['5.', '5'], ['9007199254740993+1', '9007199254740994']]) expect(c(x), x).toBe(r)
+    expect(c('10÷3')).toBe('3.33333333'); expect(c('2÷3', 2)).toBe('0.67'); expect(c('0−1÷3', 0)).toBe('0'); expect(c('1000', 0)).toBe('1000')
+  })
+  it('gives nothing for unfinished or wrong input', () => { for (const x of ['', '1+', '5÷0', '(1', '1)', 'abc', '1..2', '()', '1 a']) expect(c(x), x).toBeNull() })
+  it('shows the chosen numerals', () => { expect(pretty('-1234567.5')).toBe('−1,234,567.5'); setPrefs({ language: 'ps', numerals: 'local' }); expect(pretty('1234.5')).toBe('۱٬۲۳۴٫۵') })
 })
 
 describe('form validation', () => {

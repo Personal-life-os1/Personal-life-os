@@ -253,6 +253,20 @@ test('global search opens the record', async () => {
   await page.keyboard.press('Enter')
   await expect(main().getByRole('textbox', { name: 'Title' })).toHaveValue('Ideas')
 })
+test('calculator result becomes an expense', async () => {
+  await page.getByRole('button', { name: 'Calculator' }).click()
+  const box = page.getByRole('dialog', { name: 'Calculator' })
+  for (const k of ['1', '2', '×', '5']) await box.getByRole('button', { name: k, exact: true }).click()
+  await expect(box.getByLabel('Result')).toHaveText('60')
+  await page.keyboard.type('+10%')
+  await page.keyboard.press('Enter')
+  await expect(box.getByLabel('Calculation')).toHaveValue('66')
+  await expect(box.getByText('12×5+10%')).toBeVisible()
+  await nav('Dashboard') // stays open while moving between pages
+  await box.getByRole('button', { name: 'Record as expense' }).click()
+  await expect(page.locator('#f-amount')).toHaveValue('66')
+  await dialog().getByRole('button', { name: 'Cancel' }).click()
+})
 test('reports and Excel export', async () => {
   await nav('Reports & Analytics')
   await expect(main()).toContainText('Transfers between accounts')
@@ -333,6 +347,7 @@ test('a chosen font is used for Pashto text, sized to fit', async () => {
     expect(await main().evaluate((m) => m.scrollWidth - m.clientWidth), `page ${i}`).toBeLessThanOrEqual(1)
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/font-${String(i).padStart(2, '0')}.png` })
   }
+  await page.getByRole('button', { name: 'حساب ماشین' }).click(); await page.keyboard.type('1250.5*3'); if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/calc.png` })
   await engine('settings.set', { language: 'en', calendar: 'gregorian', numerals: 'latin', week_start: '1' })
   await engine('font.reset')
   await page.reload()
