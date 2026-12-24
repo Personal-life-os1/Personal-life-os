@@ -90,14 +90,28 @@ fn trend(c: &Connection, periods: &[Value], rep: &str) -> R<Vec<Value>> {
 /// Income, spending, debts and possessions side by side. They are never netted against each other here.
 /// arguments: month, year
 pub fn parts(c: &Connection, a: &Value) -> R<Value> {
-    let rep = reporting(c);
-    let sums = |p: &Value| -> R<(i64, i64)> { let (f, t) = range(p)?; let m = flows(c, &f, &t, &rep)?; Ok((total(&m, "income"), total(&m, "expense"))) };
+    let mut v = parts_in(c, a, &reporting(c))?;
+    v["also"] = json!(also(c, |cur| parts_in(c, a, cur))?);
+    Ok(v)
+}
+/// The same figures in the other currencies the user wants to see. Each is worked out from the records
+/// themselves, so an amount entered in a currency reappears in it exactly. A missing rate is reported, not guessed.
+pub fn also(c: &Connection, f: impl Fn(&str) -> R<Value>) -> R<Vec<Value>> {
+    let main = reporting(c);
+    let list = setting(c, "show_currencies").unwrap_or_else(|| "AFN,SAR,USD".into());
+    list.split(',').filter(|x| !x.is_empty() && *x != main).map(|cur| match f(cur) {
+        Err(x) if x.code == "NO_RATE" => Ok(json!({"currency": cur, "missing": x.detail})),
+        r => r,
+    }).collect()
+}
+fn parts_in(c: &Connection, a: &Value, rep: &str) -> R<Value> {
+    let sums = |p: &Value| -> R<(i64, i64)> { let (f, t) = range(p)?; let m = flows(c, &f, &t, rep)?; Ok((total(&m, "income"), total(&m, "expense"))) };
     let ((im, xm), (iy, xy)) = (sums(&a["month"])?, sums(&a["year"])?);
-    let (p, _) = position(c, &today(), &rep)?;
+    let (p, _) = position(c, &today(), rep)?;
     let acc = accounts(c)?;
     let unset: Vec<&Value> = acc.as_array().unwrap().iter().filter(|x| x.b("unset")).collect();
     // An account still waiting for its real balance says nothing about what is owned.
-    let money = p.accounts - unset.iter().filter_map(|x| x.oi("report_minor")).sum::<i64>();
+    let money = p.accounts - unset.iter().map(|x| exchange(c, x.i("balance_minor")?, &x.s("currency")?, rep, &today())).sum::<R<i64>>()?;
     let any = |sql: &str| scalar(c, sql, &[]).map(|n| n > 0);
     Ok(json!({
         "currency": rep, "income_month": im, "income_year": iy, "expense_month": xm, "expense_year": xy, "owed": p.owed, "lent": p.lent,

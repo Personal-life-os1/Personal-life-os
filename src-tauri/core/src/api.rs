@@ -426,7 +426,7 @@ impl App {
 
 /// Settings the interface may change. The book currency is fixed at setup because the ledger is kept in it.
 const SETTINGS: &[&str] = &["reporting_currency", "language", "theme", "calendar", "numerals", "auto_lock", "reminders", "auto_backup", "backup_keep", "backup_folder",
-    "cloud_enabled", "cloud_url", "cloud_user", "cloud_pass", "online_rates", "week_start", "auto_update"];
+    "cloud_enabled", "cloud_url", "cloud_user", "cloud_pass", "online_rates", "week_start", "auto_update", "show_currencies"];
 
 fn command(c: &Connection, cmd: &str, a: &Value) -> R<Value> {
     let entity = || a.s("entity");
@@ -556,6 +556,10 @@ fn command(c: &Connection, cmd: &str, a: &Value) -> R<Value> {
                 match k.as_str() {
                     "name" => { c.execute("UPDATE user_profile SET name=?1 WHERE id=1", [&s])?; }
                     "reporting_currency" => { finance::rate_on(c, &s, &today())?; db::set_setting(c, k, &s)?; }
+                    "show_currencies" => {
+                        for x in s.split(',').filter(|x| !x.is_empty()) { finance::decimals(c, x)?; }
+                        db::set_setting(c, k, &s)?;
+                    }
                     "cloud_url" => { if !s.is_empty() { Cloud::check(&s)?; } db::set_setting(c, k, &s)?; }
                     k if SETTINGS.contains(&k) => db::set_setting(c, k, &s)?,
                     _ => return Err(ed("INVALID_DATA", k)),

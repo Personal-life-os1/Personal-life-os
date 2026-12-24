@@ -417,11 +417,16 @@ pub fn debts(c: &Connection) -> R<Value> {
 }
 /// Totals of all debts in one direction, in the reporting currency at today's rates.
 pub fn debts_total(c: &Connection, direction: &str) -> R<Value> {
-    let (rep, t) = (crate::reports::reporting(c), today());
+    let mut v = debts_total_in(c, direction, &crate::reports::reporting(c))?;
+    v["also"] = json!(crate::reports::also(c, |cur| debts_total_in(c, direction, cur))?);
+    Ok(v)
+}
+fn debts_total_in(c: &Connection, direction: &str, rep: &str) -> R<Value> {
+    let t = today();
     let (mut all, mut paid, mut left, mut late, mut open) = (0, 0, 0, 0, 0);
     for d in debts(c)?.as_array().unwrap().iter().filter(|d| d["direction"] == direction) {
         let cur = d.s("currency")?;
-        let conv = |v: i64| exchange(c, v, &cur, &rep, &t);
+        let conv = |v: i64| exchange(c, v, &cur, rep, &t);
         let out = d.i("outstanding_minor")?;
         let (a, l) = (conv(d.i("principal_minor")?)?, conv(out)?);
         all += a;

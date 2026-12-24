@@ -96,6 +96,14 @@ function useTx(extra: Row) {
   return { data, bar, filtered: !!(q || from || to || account || category) }
 }
 
+/** One figure repeated in the user's other chosen currencies. */
+function Also({ items, k }: { items: Row[]; k: string }) {
+  const { openForm } = useApp()
+  return <>{items.map((x) => x.missing
+    ? <button key={x.currency} className="block text-[13px] text-warn underline-offset-4 hover:underline" onClick={() => openForm('rate', { currency: x.missing })}>{t('Enter the {c} rate', { c: x.currency })}</button>
+    : <p key={x.currency} className="text-[15px] font-medium leading-relaxed text-soft"><Money v={x[k]} cur={x.currency} /></p>)}</>
+}
+
 /** The four parts of a person's finances, each on its own. Nothing here is subtracted from anything else. */
 export function FourParts() {
   const { go, openForm } = useApp()
@@ -104,23 +112,23 @@ export function FourParts() {
   if (!p) return <div className="mb-5 h-44" aria-busy="true" />
   const c = p.currency
   const L = ({ k, v, to }: { k: string; v: number; to: string }) => <button className="flex w-full justify-between gap-3 border-t py-1 text-start text-[13px] hover:text-goldink" onClick={() => go(to)}><span className="text-soft">{k}</span><Money v={v} cur={c} /></button>
-  const Part = ({ icon: I, title, sub, v, on, none, add, form, to, init, children }: any) => (
+  const Part = ({ icon: I, title, sub, v, k, on, none, add, form, to, init, children }: any) => (
     <section aria-label={title} className="card flex min-w-0 flex-col rounded-lg border bg-surface p-4 shadow-card">
       <div className="flex items-center justify-between gap-2">
         <button className="flex min-w-0 items-center gap-2 text-start hover:text-goldink" onClick={() => go(to)}><I size={17} className="shrink-0 text-goldink" /><h2 className="truncate font-display text-base font-semibold">{title}</h2></button>
         <Button size="icon" className="size-7" aria-label={add} title={add} onClick={() => openForm(form, init)}><Plus size={15} /></Button>
       </div>
-      {on ? <><p className="mt-2 text-[13px] text-soft">{sub}</p><p className="mb-2.5 text-[1.4rem] font-semibold leading-snug"><Money v={v} cur={c} /></p></> : <p className="mb-3 mt-2 text-[13.5px] text-soft">{none}</p>}
+      {on ? <><p className="mt-2 text-[13px] text-soft">{sub}</p><p className="text-[1.4rem] font-semibold leading-snug"><Money v={v} cur={c} /></p><div className="mb-2.5"><Also items={p.also} k={k} /></div></> : <p className="mb-3 mt-2 text-[13.5px] text-soft">{none}</p>}
       <div className="mt-auto">{children}</div>
     </section>
   )
   const u = p.unset[0]
   return (
     <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Part icon={ArrowDownLeft} title={t('Income')} sub={t('This month')} v={p.income_month} on={p.has_income} none={t('You have not recorded any income yet.')} add={t('New income')} form="income" to="income">{p.has_income && <L k={t('This year')} v={p.income_year} to="reports" />}</Part>
-      <Part icon={ArrowUpRight} title={t('Expenses')} sub={t('This month')} v={p.expense_month} on={p.has_expense} none={t('You have not recorded any expenses yet.')} add={t('New expense')} form="expense" to="income">{p.has_expense && <L k={t('This year')} v={p.expense_year} to="reports" />}</Part>
-      <Part icon={Scale} title={t('Debts')} sub={t('What you still owe')} v={p.owed} on={p.has_debt} none={t('You have no recorded debts.')} add={t('New debt or loan')} form="debt" to="debts">{p.has_debt && <L k={t('dir:lent')} v={p.lent} to="debts" />}</Part>
-      <Part icon={Vault} title={t('Possessions')} sub={t('Everything you own')} v={p.own} on={p.own !== 0} none={u ? t('Enter how much money you have now, and your property.') : t('You have not recorded what you own yet.')} add={t('New asset')} form="asset" to="assets">
+      <Part icon={ArrowDownLeft} title={t('Income')} sub={t('This month')} v={p.income_month} k="income_month" on={p.has_income} none={t('You have not recorded any income yet.')} add={t('New income')} form="income" to="income">{p.has_income && <L k={t('This year')} v={p.income_year} to="reports" />}</Part>
+      <Part icon={ArrowUpRight} title={t('Expenses')} sub={t('This month')} v={p.expense_month} k="expense_month" on={p.has_expense} none={t('You have not recorded any expenses yet.')} add={t('New expense')} form="expense" to="income">{p.has_expense && <L k={t('This year')} v={p.expense_year} to="reports" />}</Part>
+      <Part icon={Scale} title={t('Debts')} sub={t('What you still owe')} v={p.owed} k="owed" on={p.has_debt} none={t('You have no recorded debts.')} add={t('New debt or loan')} form="debt" to="debts">{p.has_debt && <L k={t('dir:lent')} v={p.lent} to="debts" />}</Part>
+      <Part icon={Vault} title={t('Possessions')} sub={t('Everything you own')} v={p.own} k="own" on={p.own !== 0} none={u ? t('Enter how much money you have now, and your property.') : t('You have not recorded what you own yet.')} add={t('New asset')} form="asset" to="assets">
         {p.own !== 0 && <><L k={t('Money in accounts')} v={p.money} to="accounts" /><L k={t('Set aside in savings')} v={p.goals} to="savings" /><L k={t('Property and things')} v={p.things} to="assets" /></>}
         {u && <Button size="sm" v="gold" className="mt-1 max-w-full" onClick={() => openForm('balance', { account_id: u.id, name: u.name, currency: u.currency })}><span className="truncate leading-normal">{t('Enter the balance of {name}', { name: u.name })}</span></Button>}
       </Part>
@@ -214,7 +222,7 @@ export function Debts() {
       {sum && !!list?.length && (
         <section aria-label={t('All debts together')} className="card mb-4 rounded-lg border bg-surface p-4 shadow-card">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
-            <div><h2 className="text-[13px] text-soft">{tab === 'owe' ? t('Total still to pay') : t('Total still to receive')}</h2><p className="text-[1.7rem] font-semibold leading-snug"><Money v={sum.left} cur={sum.currency} /></p></div>
+            <div><h2 className="text-[13px] text-soft">{tab === 'owe' ? t('Total still to pay') : t('Total still to receive')}</h2><p className="text-[1.7rem] font-semibold leading-snug"><Money v={sum.left} cur={sum.currency} /></p><Also items={sum.also} k="left" /></div>
             <dl className="flex flex-wrap gap-x-10 gap-y-2">{([[t('All debts from the start'), sum.total, ''], [t('Repaid'), sum.paid, 'text-good'], ...(sum.overdue ? [[t('Overdue'), sum.overdue, 'text-bad']] : [])] as [string, number, string][]).map(([k, v, c]) => <div key={k}><dt className="text-[13px] text-soft">{k}</dt><dd className={cn('text-base font-semibold', c)}><Money v={v} cur={sum.currency} /></dd></div>)}
               <div><dt className="text-[13px] text-soft">{t('Open debts')}</dt><dd className="text-base font-semibold">{digits(sum.open)}</dd></div></dl>
           </div>
@@ -280,6 +288,7 @@ export function MultiCurrency() {
   const { data: set } = useData('settings')
   const [amt, setAmt] = useState('1'), [a, setA] = useState(''), [b, setB] = useState('')
   const [res, setRes] = useState<any>(null)
+  const shown: string[] = (set?.show_currencies ?? 'AFN,SAR,USD').split(',').filter(Boolean)
   const act = ref.currencies.filter((c) => c.active), o = act.map((c) => ({ value: c.code, label: c.code }))
   const conv = async () => { try { setRes(await call('convert', { amount: amt, from: a || ref.book, to: b || ref.reporting })) } catch (x) { setRes({ err: errText(x) }) } }
   const totals = act.map((c) => ({ ...c, total: ref.accounts.filter((x) => x.currency === c.code).reduce((s, x) => s + x.balance_minor, 0), n: ref.accounts.filter((x) => x.currency === c.code).length }))
@@ -289,7 +298,8 @@ export function MultiCurrency() {
         {set?.online_rates === '1' ? <Button onClick={() => run('rates.update').then((r) => toast(t('{n} rates updated', { n: r.updated }))).catch(() => {})}><RefreshCw size={16} />{t('Update online')}</Button> : <Button onClick={() => go('settings')}>{t('Turn on online rates')}</Button>}
         <Button onClick={() => openForm('currency')}><Plus size={16} />{t('New currency')}</Button><Button v="primary" onClick={() => openForm('rate')}><Plus size={16} />{t('Add exchange rate')}</Button></PageHead>
       <div className="mb-5 grid gap-5 lg:grid-cols-2">
-        <Card title={t('Reporting currency')}><p className="mb-3 text-soft">{t('Totals and reports are shown in this currency. Every transaction keeps its original currency.')}</p><Select label={t('Reporting currency')} value={ref.reporting} onChange={(v) => run('settings.set', { reporting_currency: v }, t('Saved')).catch(() => {})} options={act.map((c) => ({ value: c.code, label: `${c.code} | ${t(c.name)}` }))} /><p className="mt-3 text-sm text-soft">{t('The ledger is kept in {c}, chosen at setup.', { c: ref.book })}</p></Card>
+        <Card title={t('Reporting currency')}><p className="mb-3 text-soft">{t('Totals and reports are shown in this currency. Every transaction keeps its original currency.')}</p><Select label={t('Reporting currency')} value={ref.reporting} onChange={(v) => run('settings.set', { reporting_currency: v }, t('Saved')).catch(() => {})} options={act.map((c) => ({ value: c.code, label: `${c.code} | ${t(c.name)}` }))} /><p className="mt-3 text-sm text-soft">{t('The ledger is kept in {c}, chosen at setup.', { c: ref.book })}</p>
+          <div className="mt-4 border-t pt-3"><p className="mb-2 font-medium">{t('Show totals together in (up to 3)')}</p><div className="flex flex-wrap gap-1.5">{act.map((c) => { const on = shown.includes(c.code); return <Button key={c.code} size="sm" v={on ? 'primary' : 'outline'} aria-pressed={on} disabled={!on && shown.length >= 3} onClick={() => run('settings.set', { show_currencies: (on ? shown.filter((x) => x !== c.code) : [...shown, c.code]).join(',') }).catch(() => {})}>{c.code}</Button> })}</div></div></Card>
         <Card title={t('Converter')}><form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void conv() }}><input aria-label={t('Amount')} dir="ltr" className="input num w-32" value={amt} onChange={(e) => setAmt(e.target.value)} /><div className="w-28"><Select label={t('From')} value={a || ref.book} onChange={setA} options={o} /></div><span aria-hidden>{isRtl() ? '←' : '→'}</span><div className="w-28"><Select label={t('To')} value={b || ref.reporting} onChange={setB} options={o} /></div><Button type="submit" v="primary">{t('Convert')}</Button></form>
           {res && <p className="mt-4 text-2xl font-semibold">{res.err ? <span className="text-base text-bad">{res.err}</span> : <Money v={res.amount_minor} cur={res.currency} />}</p>}</Card>
       </div>
