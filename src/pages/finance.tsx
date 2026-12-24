@@ -1,16 +1,23 @@
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, FileSpreadsheet, HandCoins, MoreHorizontal, Paperclip, Pencil, Plus, Printer, RefreshCw, Repeat, SkipForward, Trash2, TrendingUp, Landmark, PiggyBank, Scale, Wallet } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { DataTable, Attachments, PageHead, SearchBox, StatCard, TrendChart, type Col } from '../components/data'
 import { catName, freqs } from '../components/forms'
 import { Badge, Button, Card, DateInput, Empty, Loading, StatusBadge, IconButton, Menu, Modal, Money, Progress, Select, Tabs, cn } from '../components/ui'
 import { browserDownload, call, isTauri, pickSave, printPage, type Row } from '../lib/api'
-import { addDays, addMonths, diffDays, fmtDate, lastMonths, monthOf, monthsIn, monthTitle, today, yearOf } from '../lib/dates'
+import { addDays, addMonths, diffDays, fmtDate, lastMonths, monthOf, monthsIn, monthTitle, today, weekStart, yearOf } from '../lib/dates'
 import { digits, num, plain, rateText } from '../lib/format'
 import { errText, labels, t } from '../lib/i18n'
 import { isRtl } from '../lib/prefs'
 import { useApp, useData } from '../lib/store'
 
 export const periods = () => ({ month: monthOf(today()), year: yearOf(today()) })
+/** Day, week, month and year around today, following the user's calendar and first day of the week. */
+const spans = () => {
+  const d = today(), w = weekStart(d)
+  return [{ key: 'day', now: t('Today'), from: d, to: d }, { key: 'week', now: t('This week'), from: w, to: addDays(w, 6) }, { key: 'month', now: t('This month'), ...pick(monthOf(d)) }, { key: 'year', now: t('This year'), ...pick(yearOf(d)) }]
+}
+const pick = ({ from, to }: { from: string; to: string }) => ({ from, to })
+const spanText = (s: { from: string; to: string }) => (s.from === s.to ? fmtDate(s.from) : `${fmtDate(s.from)} – ${fmtDate(s.to)}`)
 const inflow = (r: Row) => (r.kind === 'income' ? 1 : r.kind === 'expense' ? -1 : 0)
 const sysText = (s: string) => t(s)
 
@@ -94,7 +101,7 @@ function useTx(extra: Row) {
       {!extra.kinds?.includes('transfer') && <div className="w-48"><Select label={t('Category')} value={category} onChange={setCategory} placeholder={t('All categories')} options={[{ value: '', label: t('All categories') }, ...ref.categories.map((c) => ({ value: String(c.id), label: catName(c) }))]} /></div>}
     </div>
   )
-  return { data, bar, args, filtered: !!(q || from || to || account || category) }
+  return { data, bar, args, range: (f: string, x: string) => { setFrom(f); setTo(x) }, filtered: !!(q || from || to || account || category) }
 }
 
 /** The same figure in the user's other chosen currencies, side by side. */
@@ -130,13 +137,28 @@ export function SummaryCards() {
     <div className="mb-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
       <StatCard lead tone="gold" icon={Wallet} title={t('Available balance')} note={t('Money in accounts')} value={(p.money !== 0 || !u) && fig('money')} none={t('Enter how much money you have now.')} add={money.add} action={balance ?? money.action} onOpen={() => go('accounts')}>{balance}</StatCard>
       <StatCard tone="good" icon={ArrowDownLeft} title={t('Income')} note={t('This month')} value={p.has_income && fig('income_month')} none={t('You have not recorded any income yet.')} {...acts(t('New income'), 'income')} onOpen={() => go('income')}><L k={t('This year')} v={p.income_year} to="reports" /></StatCard>
-      <StatCard tone="bad" icon={ArrowUpRight} title={t('Expenses')} note={t('This month')} value={p.has_expense && fig('expense_month')} none={t('You have not recorded any expenses yet.')} {...acts(t('New expense'), 'expense')} onOpen={() => go('income')}><L k={t('This year')} v={p.expense_year} to="reports" /></StatCard>
+      <ExpenseCard any={p.has_expense} {...acts(t('New expense'), 'expense')} />
       <StatCard tone="gold" icon={Landmark} title={t('Possessions')} note={t('Everything you own')} value={p.own !== 0 && fig('own')} none={u ? t('Enter how much money you have now, and your property.') : t('You have not recorded what you own yet.')} {...acts(t('New asset'), 'asset')} onOpen={() => go('assets')}><L k={t('Property and things')} v={p.things} to="assets" /></StatCard>
       <StatCard tone="warn" icon={HandCoins} title={t('Debts')} note={t('What you still owe')} value={p.has_debt && fig('owed')} none={t('You have no recorded debts.')} {...acts(t('New debt or loan'), 'debt')} onOpen={() => go('debts')}>
         <div className="space-y-2">{!!debts?.total && <><L k={t('Repaid')} v={debts.paid} to="debts" /><Progress label={t('Repaid')} pct={(debts.paid / debts.total) * 100} /></>}{(!debts?.total || p.lent !== 0) && <L k={t('dir:lent')} v={p.lent} to="debts" />}</div>
       </StatCard>
       <StatCard tone="info" icon={PiggyBank} title={t('Savings')} note={t('Set aside so far')} value={p.has_savings && fig('savings')} none={t('You have not set anything aside yet.')} {...acts(t('New savings goal'), 'savings')} onOpen={() => go('savings')} />
     </div>
+  )
+}
+
+/** Expenses of today, this week, this month or this year, one at a time. */
+function ExpenseCard({ any, add, action }: { any: boolean; add: ReactNode; action: ReactNode }) {
+  const { go } = useApp()
+  const [key, setKey] = useState('month')
+  const all = spans(), s = all.find((x) => x.key === key)!
+  const { data: v } = useData(any ? 'tx.totals' : null, pick(s))
+  return (
+    <StatCard tone="bad" icon={ArrowUpRight} title={t('Expenses')} note={s.now} none={t('You have not recorded any expenses yet.')} add={add} action={action} onOpen={() => go('income')}
+      value={any && <>
+        <div role="tablist" aria-label={t('Expenses by period')} className="mb-3 grid grid-cols-4 gap-1 rounded-md bg-raised p-1">{all.map((x) => <button key={x.key} role="tab" aria-selected={x.key === key} onClick={() => setKey(x.key)} className={cn('truncate rounded-sm py-0.5 text-[12.5px] font-medium transition-colors', x.key === key ? 'bg-primary text-onprimary' : 'text-soft hover:text-ink')}>{t('span:' + x.key)}</button>)}</div>
+        {v ? <><p className="text-figure font-semibold leading-tight"><Money v={v.expense} cur={v.currency} /></p><Also items={v.also} k="expense" /></> : <Loading className="h-24" />}
+      </>}><p className="text-small text-soft">{spanText(s)}</p></StatCard>
   )
 }
 
@@ -176,10 +198,26 @@ function Totals({ args, tab, filtered }: { args: Row; tab: string; filtered: boo
   </div>
 }
 
+/** Four totals side by side; choosing one shows its records in the list, choosing it again shows everything. */
+function ExpenseSpans({ args, onPick }: { args: Row; onPick: (from: string, to: string) => void }) {
+  return <section aria-label={t('Expenses by period')} className="mb-5 grid grid-cols-2 gap-4 xl:grid-cols-4">{spans().map((s) => <SpanTile key={s.key} s={s} args={args} on={args.from === s.from && args.to === s.to} onPick={onPick} />)}</section>
+}
+function SpanTile({ s, args, on, onPick }: { s: ReturnType<typeof spans>[number]; args: Row; on: boolean; onPick: (from: string, to: string) => void }) {
+  const { data: v } = useData('tx.totals', { ...args, ...pick(s) })
+  if (!v) return <Loading className="h-32" />
+  return (
+    <button aria-pressed={on} onClick={() => (on ? onPick('', '') : onPick(s.from, s.to))} className={cn('card min-w-0 rounded-lg border bg-surface p-4 text-start text-ink shadow-card transition-[border-color] duration-200 hover:border-steel', on && 'lead')}>
+      <span className="flex items-baseline justify-between gap-2"><span className="text-card font-semibold">{t('span:' + s.key)}</span><span className="text-small text-soft">{s.now}</span></span>
+      <span className="mt-2 block text-[20px] font-semibold leading-tight"><Money v={v.expense} cur={v.currency} /></span>
+      <span className="mt-2 block border-t pt-2">{v.also.map((x: Row) => <span key={x.currency} className="flex items-baseline justify-between gap-2 text-[13px]"><span className="text-[11px] text-soft">{x.currency}</span>{x.missing ? <span className="text-warn">{t('Rate needed')}</span> : <Money v={x.expense} cur={x.currency} code={false} className="font-medium" />}</span>)}</span>
+    </button>
+  )
+}
+
 export function IncomeExpenses() {
   const { ref, openForm, remove } = useApp()
   const [tab, setTab] = useState('all')
-  const { data, bar, args, filtered } = useTx({ kinds: tab === 'all' ? ['income', 'expense', 'debt_payment'] : [tab] })
+  const { data, bar, args, range, filtered } = useTx({ kinds: tab === 'all' ? ['income', 'expense', 'debt_payment'] : [tab] })
   const cats = ref.categories
   return (
     <>
@@ -193,7 +231,7 @@ export function IncomeExpenses() {
             ))}</ul>
           </Card>
         ))}</div>
-      ) : <>{(!!data?.length || filtered) && <Totals args={args} tab={tab} filtered={filtered} />}<Card>{bar}<TxTable rows={data} empty={filtered ? t('Nothing matches these filters.') : t('No records yet. Add your first income or expense.')} /></Card></>}
+      ) : <>{(!!data?.length || filtered) && <><Totals args={args} tab={tab} filtered={filtered} />{tab !== 'income' && <ExpenseSpans args={args} onPick={(f, x) => { range(f, x); if (f) setTab('expense') }} />}</>}<Card>{bar}<TxTable rows={data} empty={filtered ? t('Nothing matches these filters.') : t('No records yet. Add your first income or expense.')} /></Card></>}
     </>
   )
 }

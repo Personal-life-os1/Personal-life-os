@@ -263,12 +263,23 @@ test('income and expense totals follow the tab and the filters', async () => {
   const card = (n: string) => main().getByRole('region', { name: n })
   await expect(card('Total income')).toContainText(m(all.income))
   await expect(card('Total expenses')).toContainText(m(all.expense))
-  await main().getByRole('tab', { name: 'Expenses' }).click()
-  await expect(card('Total income')).toHaveCount(0)
+  const four = main().getByRole('region', { name: 'Expenses by period' })
+  await expect(four.getByRole('button')).toHaveCount(4)
+  const day = await engine('tx.totals', { kinds: ['expense'], from: iso(), to: iso() })
+  await four.getByRole('button', { name: /^Daily/ }).click()
+  await expect(card('Total income')).toHaveCount(0) // choosing a period shows its expenses
+  await expect(card('Total expenses')).toContainText(m(day.expense))
+  await expect(four.getByRole('button', { name: /^Daily/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(four.getByRole('button', { name: /^Yearly/ })).toContainText(m((await engine('tx.totals', { kinds: ['expense'], from: iso().slice(0, 4) + '-01-01', to: iso().slice(0, 4) + '-12-31' })).expense))
+  await four.getByRole('button', { name: /^Daily/ }).click()
   await main().getByPlaceholder('Search').fill('nothing-like-this')
   await expect(card('Total expenses')).toContainText('0.00')
   await expect(card('Total expenses')).toContainText('Total for the chosen filters')
   await main().getByPlaceholder('Search').fill('')
+  await nav('Dashboard')
+  const part = main().getByRole('region', { name: 'Expenses', exact: true })
+  for (const n of ['Daily', 'Weekly', 'Yearly', 'Monthly']) { await part.getByRole('tab', { name: n }).click(); await expect(part.getByRole('tab', { name: n })).toHaveAttribute('aria-selected', 'true') }
+  await expect(part).toContainText('This month')
 })
 
 test('calculator result becomes an expense', async () => {
