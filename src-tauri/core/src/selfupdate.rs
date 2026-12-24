@@ -6,10 +6,37 @@ use std::{fs, path::{Path, PathBuf}, sync::Mutex};
 pub const APP: &str = "Personal Life OS.app";
 static BUILD: Mutex<Option<u32>> = Mutex::new(None);
 
+/// GitHub's API serves the same file when the raw host cannot be reached.
+fn addresses(url: &str) -> Vec<String> {
+    let mut all = vec![url.to_string()];
+    if let Some(p) = url.strip_prefix("https://raw.githubusercontent.com/") {
+        if let [owner, repo, branch, file] = p.splitn(4, '/').collect::<Vec<_>>()[..] {
+            all.push(format!("https://api.github.com/repos/{owner}/{repo}/contents/{file}?ref={branch}"));
+        }
+    }
+    all
+}
+const RAW: &str = "application/vnd.github.raw";
+/// The system's own curl trusts the certificates this computer trusts, which matters behind a filter or security program.
+fn system_curl(url: &str) -> Option<String> {
+    if cfg!(windows) || !url.starts_with("https://") { return None; }
+    let o = std::process::Command::new("/usr/bin/curl").args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "15", "-H"])
+        .arg(format!("Accept: {RAW}")).arg(url).stdin(std::process::Stdio::null()).output().ok()?;
+    o.status.success().then(|| String::from_utf8(o.stdout).ok()).flatten()
+}
 fn fetch(url: &str) -> R<String> {
-    let ag: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(30))).build().into();
-    let get = || -> Result<String, ureq::Error> { ag.get(url).call()?.body_mut().read_to_string() };
-    get().map_err(|x| ed("UPDATE_OFFLINE", x))
+    let ag: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(12))).build().into();
+    let get = |u: &str| -> Result<String, ureq::Error> { ag.get(u).header("Accept", RAW).header("User-Agent", "personal-life-os").call()?.body_mut().read_to_string() };
+    let all = addresses(url);
+    let mut why = String::new();
+    for round in 0..2 {
+        if round > 0 { std::thread::sleep(std::time::Duration::from_secs(1)); }
+        for u in &all {
+            match get(u) { Ok(b) => return Ok(b), Err(x) => why = x.to_string() }
+        }
+        if let Some(b) = all.iter().find_map(|u| system_curl(u)) { return Ok(b); }
+    }
+    Err(ed("UPDATE_OFFLINE", why))
 }
 fn numbers(v: &str) -> Option<[u64; 3]> {
     let p: Vec<u64> = v.split('.').map(|x| x.parse().ok()).collect::<Option<_>>()?;
@@ -93,6 +120,20 @@ mod tests {
     fn versions() {
         assert!(newer("0.10.0", "0.9.9") && newer("1.0.0", "0.9.9"));
         for v in ["0.4.0", "0.3.9", "x", "1.0", ""] { assert!(!newer(v, "0.4.0"), "{v}"); }
+    }
+    #[test]
+    fn second_address() {
+        assert_eq!(addresses("https://raw.githubusercontent.com/o/r/main/package.json")[1], "https://api.github.com/repos/o/r/contents/package.json?ref=main");
+        assert_eq!(addresses("http://127.0.0.1:9/").len(), 1);
+    }
+    /// Needs the internet: cargo test -- --ignored
+    #[test]
+    #[ignore]
+    fn every_route_reaches_github() {
+        let u = "https://raw.githubusercontent.com/Personal-life-os1/Personal-life-os/main/package.json";
+        for a in addresses(u) { assert!(system_curl(&a).unwrap().contains("\"version\""), "{a}"); }
+        assert!(fetch(&addresses(u)[1]).unwrap().contains("\"version\""));
+        assert!(check(u, "0.0.1").unwrap().is_some());
     }
     fn serve(body: &'static str) -> String {
         let s = tiny_http::Server::http("127.0.0.1:0").unwrap();

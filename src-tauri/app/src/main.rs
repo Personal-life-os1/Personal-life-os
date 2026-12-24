@@ -117,7 +117,7 @@ async fn update_install(app: AppHandle, engine: State<'_, Arc<App>>) -> Result<V
             }
             return r.map(|_| json!({ "ready": true }));
         }
-        None => return Err(ed("UPDATE_OFFLINE", "").json()),
+        None => return Err(ed("UPDATE_NONE", "").json()),
     };
     let fail = |x: tauri_plugin_updater::Error| {
         eprintln!("update: {x}");
