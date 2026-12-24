@@ -255,6 +255,36 @@ fn totals_follow_the_list() {
 }
 
 #[test]
+fn report_compares_and_explains() {
+    let t = setup("SAR");
+    let a = t.acc("Bank", "SAR", "1000");
+    let later = t.new("accounts", json!({"name":"Pocket","type":"cash","currency":"SAR"}));
+    let (food, home) = (t.cat("Food & groceries"), t.cat("Housing"));
+    let spend = |d: &str, acc: i64, cat: i64, v: &str| t.new("transactions", json!({"kind":"expense","date":d,"account_id":acc,"category_id":cat,"amount":v,"description":v}));
+    spend("2026-01-10", a, food, "50");
+    spend("2026-02-02", a, food, "80");
+    spend("2026-02-05", a, home, "300");
+    spend("2026-02-05", later, food, "20");
+    t.new("transactions", json!({"kind":"income","date":"2026-02-01","account_id":a,"category_id":t.cat("Salary"),"amount":"900"}));
+    let d = t.new("debts", json!({"direction":"owe","counterparty":"K","currency":"SAR","principal":"500","date":"2026-01-05"}));
+    t.ok("debts.pay", json!({"debt_id":d,"account_id":a,"date":"2026-02-06","principal":"100"}));
+    t.ok("settings.set", json!({"show_currencies":"SAR,USD"}));
+    let r = t.ok("report", json!({"from":"2026-02-01","to":"2026-02-28","months":[{"key":"2026-02-01","from":"2026-02-01","to":"2026-02-28"}],"month":{"from":"2026-02-01","to":"2026-02-28"},"year":{"from":"2026-01-01","to":"2026-12-31"},
+        "prev":{"from":"2026-01-01","to":"2026-01-31"},"days":{"from":"2026-02-01","to":"2026-02-07"}}));
+    assert_eq!((r["income"].clone(), r["expense"].clone(), r["repaid"].clone(), r["saved"].clone()), (json!(90000), json!(40000), json!(10000), json!(0)));
+    assert_eq!((r["prev"]["income"].clone(), r["prev"]["expense"].clone(), r["prev"]["categories"][0]["amount"].clone()), (json!(0), json!(5000), json!(5000)));
+    assert_eq!(r["also"], json!([{"currency":"USD","missing":"USD"}]));
+    let days = r["days"].as_array().unwrap();
+    assert_eq!((days.len(), days[4]["expense"].clone(), days[2]["expense"].clone(), days[0]["income"].clone()), (7, json!(32000), json!(0), json!(90000)));
+    assert_eq!(days.iter().map(|x| x.i("expense").unwrap()).sum::<i64>(), 40000);
+    assert_eq!((r["largest"].as_array().unwrap().len(), r["largest"][0]["amount"].clone(), r["largest"][0]["category"].clone()), (3, json!(30000), json!("Housing")));
+    // the account without a balance is named, and its spending does not turn into negative money
+    assert_eq!(r["unset"][0]["id"], later);
+    let money = t.bal(a);
+    assert_eq!((r["position"]["accounts"].clone(), r["position"]["net_worth"].clone(), r["trend"][0]["net_worth"].clone()), (json!(money), json!(money - 40000), json!(money - 40000)));
+}
+
+#[test]
 fn planner() {
     let t = setup("USD");
     let day = today();

@@ -93,6 +93,7 @@
 .recharts-surface:focus, .recharts-wrapper *:focus { outline: none; }
 @media print {
   :root, .dark { --bg: #fff; --surface: #fff; --raised: #fff; --head: #f5f4ef; --line: #ccc; --ink: #111; --soft: #444; --c1: #3976a8; --c2: #b08a3e; --c3: #7a5aa6; --c4: #26845b; --c5: #8b4a7e; --c0: #a9b1bb; --good: #1f7350; --bad: #b23f3f; --warn: #855b14; --info: #316892; color-scheme: light; }
+  .lead, .dark .lead { --surface: #fff; --raised: #f5f4ef; --head: #f5f4ef; --line: #ccc; --ink: #111; --soft: #444; --goldink: #7d6330; --warn: #855b14; --bad: #b23f3f; border-color: #14263f; }
   html, body, #root { height: auto; }
   .noprint { display: none !important; }
   .printroot, .printroot main { display: block !important; height: auto !important; overflow: visible !important; }

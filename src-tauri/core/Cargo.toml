@@ -1,6 +1,6 @@
 [package]
 name = "plos-core"
-version = "0.7.2"
+version = "0.8.0"
 edition = "2021"
 description = "Personal Life OS engine: encrypted storage, double-entry ledger, backups. No UI dependencies."
 

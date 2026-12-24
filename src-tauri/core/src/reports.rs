@@ -90,7 +90,7 @@ fn trend(c: &Connection, periods: &[Value], rep: &str) -> R<Vec<Value>> {
             let b = scalar(c, "SELECT SUM(amount_minor) FROM v_entries WHERE owner_type='account' AND owner_id=?1 AND date<=?2", &[&u.i("id")?, &end])?;
             own -= exchange(c, b, &u.s("currency")?, rep, &end)?;
         }
-        out.push(json!({"own": own, "key": p["key"], "from": f, "to": to, "income": i, "expense": x, "net": i - x, "savings": pos.savings + sa, "debts": pos.owed, "net_worth": pos.net()}));
+        out.push(json!({"own": own, "key": p["key"], "from": f, "to": to, "income": i, "expense": x, "net": i - x, "savings": pos.savings + sa, "debts": pos.owed, "net_worth": own + pos.lent - pos.owed}));
     }
     Ok(out)
 }
@@ -163,29 +163,81 @@ pub fn dashboard(c: &Connection, a: &Value) -> R<Value> {
     }))
 }
 
+/// Income, expenses, money set aside and debt repaid in a period, each on its own.
+fn moved(c: &Connection, f: &str, t: &str, rep: &str) -> R<Value> {
+    let m = flows(c, f, t, rep)?;
+    Ok(json!({"currency": rep, "income": total(&m, "income"), "expense": total(&m, "expense"),
+        "saved": moved_kind(c, f, t, rep, "owner_type='savings'")?,
+        "repaid": moved_kind(c, f, t, rep, "kind='debt_payment' AND owner_type='debt' AND class='liability'")?}))
+}
+fn moved_kind(c: &Connection, f: &str, t: &str, rep: &str, cond: &str) -> R<i64> {
+    let (bk, mut s) = (book(c), 0);
+    for r in rows(c, &format!("SELECT date, SUM(base_minor) AS a FROM v_entries WHERE {cond} AND date BETWEEN ?1 AND ?2 GROUP BY date"), &[&f, &t])? {
+        s += exchange(c, r.i("a")?, &bk, rep, &r.s("date")?)?;
+    }
+    Ok(s)
+}
+fn by_category(c: &Connection, f: &str, t: &str, rep: &str) -> R<Vec<Value>> {
+    let names: BTreeMap<i64, String> = rows(c, "SELECT id,name FROM categories", &[])?.iter().map(|r| Ok((r.i("id")?, r.s("name")?))).collect::<R<_>>()?;
+    let mut v: Vec<Value> = flows(c, f, t, rep)?.iter().map(|((k, id), v)| json!({"kind": k, "category_id": id, "category": names.get(id), "amount": v})).collect();
+    v.sort_by_key(|x| -x["amount"].as_i64().unwrap());
+    Ok(v)
+}
+/// Every day of a period with what came in and went out, quiet days included.
+fn by_day(c: &Connection, f: &str, t: &str, rep: &str) -> R<Vec<Value>> {
+    let bk = book(c);
+    let mut m: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+    let mut d = f.to_string();
+    while d.as_str() <= t && m.len() < 400 {
+        let next = add_days(&d, 1)?;
+        m.insert(d, (0, 0));
+        d = next;
+    }
+    for r in rows(c, "SELECT date, class, currency, SUM(amount_minor) AS a, SUM(base_minor) AS b FROM v_entries WHERE owner_type='category' AND date BETWEEN ?1 AND ?2 GROUP BY date, class, currency", &[&f, &t])? {
+        let v = if r.s("currency")? == rep { r.i("a")? } else { exchange(c, r.i("b")?, &bk, rep, &r.s("date")?)? };
+        if let Some(x) = m.get_mut(&r.s("date")?) { if r["class"] == "income" { x.0 -= v } else { x.1 += v } }
+    }
+    Ok(m.into_iter().map(|(k, (i, x))| json!({"key": k, "income": i, "expense": x})).collect())
+}
+/// The largest single expenses of a period.
+fn largest(c: &Connection, f: &str, t: &str, rep: &str) -> R<Vec<Value>> {
+    let bk = book(c);
+    let mut v = rows(c, "SELECT v.transaction_id AS id, v.date, SUM(v.base_minor) AS b, t.description, t.payee, k.name AS category FROM v_entries v
+        JOIN transactions t ON t.id=v.transaction_id JOIN categories k ON k.id=v.owner_id
+        WHERE v.owner_type='category' AND v.class='expense' AND v.date BETWEEN ?1 AND ?2 GROUP BY v.transaction_id, v.owner_id ORDER BY b DESC, v.date DESC LIMIT 6", &[&f, &t])?;
+    for r in &mut v { r["amount"] = json!(exchange(c, r.i("b")?, &bk, rep, &r.s("date")?)?); }
+    Ok(v)
+}
 /// arguments: from, to, months (periods inside the range), month, year
 pub fn report(c: &Connection, a: &Value) -> R<Value> {
     let rep = reporting(c);
     let (f, t) = range(a)?;
-    let fl = flows(c, &f, &t, &rep)?;
-    let names: BTreeMap<i64, String> = rows(c, "SELECT id,name FROM categories", &[])?.iter().map(|r| Ok((r.i("id")?, r.s("name")?))).collect::<R<_>>()?;
-    let mut cats: Vec<Value> = fl.iter().map(|((k, id), v)| json!({"kind": k, "category_id": id, "category": names.get(id), "amount": v})).collect();
-    cats.sort_by_key(|x| -x["amount"].as_i64().unwrap());
-    let (pos, sa) = position(c, &t.clone().min(today()), &rep)?;
-    let (i, x) = (total(&fl, "income"), total(&fl, "expense"));
-    let sum_kind = |sql: &str| -> R<i64> {
-        let mut s = 0;
-        for r in rows(c, sql, &[&f, &t])? { s += exchange(c, r.i("a")?, &book(c), &rep, &r.s("date")?)?; }
-        Ok(s)
-    };
+    let end = t.clone().min(today());
+    let (mut pos, sa) = position(c, &end, &rep)?;
+    // An account still waiting for its real balance says nothing about what is owned.
+    let acc = accounts(c)?;
+    let unset: Vec<&Value> = acc.as_array().unwrap().iter().filter(|x| x.b("unset")).collect();
+    for u in &unset {
+        let b = scalar(c, "SELECT SUM(amount_minor) FROM v_entries WHERE owner_type='account' AND owner_id=?1 AND date<=?2", &[&u.i("id")?, &end])?;
+        pos.accounts -= exchange(c, b, &u.s("currency")?, &rep, &end)?;
+    }
+    let m = moved(c, &f, &t, &rep)?;
+    let prev = if a["prev"].is_object() {
+        let (pf, pt) = range(&a["prev"])?;
+        let mut v = moved(c, &pf, &pt, &rep)?;
+        v["categories"] = json!(by_category(c, &pf, &pt, &rep)?);
+        v
+    } else { Value::Null };
+    let days = if a["days"].is_object() { let (df, dt) = range(&a["days"])?; by_day(c, &df, &dt, &rep)? } else { vec![] };
     Ok(json!({
-        "currency": rep, "from": f, "to": t, "income": i, "expense": x, "net": i - x, "categories": cats, "position": pos.json(sa),
-        "transfers": sum_kind("SELECT date, SUM(base_minor) AS a FROM v_entries WHERE kind='transfer' AND owner_type='account' AND base_minor>0 AND date BETWEEN ?1 AND ?2 GROUP BY date")?,
-        "saved": sum_kind("SELECT date, SUM(base_minor) AS a FROM v_entries WHERE owner_type='savings' AND date BETWEEN ?1 AND ?2 GROUP BY date")?,
-        "repaid": sum_kind("SELECT date, SUM(base_minor) AS a FROM v_entries WHERE kind='debt_payment' AND owner_type='debt' AND class='liability' AND date BETWEEN ?1 AND ?2 GROUP BY date")?,
-        "revaluation": sum_kind("SELECT date, SUM(base_minor) AS a FROM v_entries WHERE kind='valuation' AND owner_type='asset' AND date BETWEEN ?1 AND ?2 GROUP BY date")?,
+        "currency": rep, "from": f, "to": t, "income": m["income"], "expense": m["expense"], "net": m.i("income")? - m.i("expense")?, "saved": m["saved"], "repaid": m["repaid"],
+        "also": also(c, |cur| moved(c, &f, &t, cur))?, "prev": prev, "days": days, "largest": largest(c, &f, &t, &rep)?,
+        "categories": by_category(c, &f, &t, &rep)?, "position": pos.json(sa),
+        "unset": unset.iter().map(|x| json!({"id": x["id"], "name": x["name"], "currency": x["currency"]})).collect::<Vec<_>>(),
+        "transfers": moved_kind(c, &f, &t, &rep, "kind='transfer' AND owner_type='account' AND base_minor>0")?,
+        "revaluation": moved_kind(c, &f, &t, &rep, "kind='valuation' AND owner_type='asset'")?,
         "trend": trend(c, a["months"].as_array().unwrap_or(&vec![]), &rep)?,
-        "accounts": accounts(c)?, "budgets": budgets(c, &a["month"], &a["year"])?,
+        "accounts": acc, "budgets": budgets(c, &a["month"], &a["year"])?,
     }))
 }
 

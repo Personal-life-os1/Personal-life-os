@@ -1,12 +1,12 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarCheck2, CalendarDays, CalendarRange, Sun, FileSpreadsheet, HandCoins, MoreHorizontal, Paperclip, Pencil, Plus, Printer, RefreshCw, Repeat, SkipForward, Trash2, TrendingUp, Landmark, PiggyBank, Scale, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarCheck2, CalendarDays, CalendarRange, Sun, HandCoins, MoreHorizontal, Paperclip, Pencil, Plus, RefreshCw, Repeat, SkipForward, Trash2, TrendingUp, Landmark, PiggyBank, Scale, Wallet } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { CardHead, DataTable, Attachments, PageHead, SearchBox, StatCard, TrendChart, type Col } from '../components/data'
+import { CardHead, DataTable, Attachments, PageHead, SearchBox, StatCard, type Col } from '../components/data'
 import { catName, freqs } from '../components/forms'
 import { Badge, Button, Card, DateInput, Empty, Loading, StatusBadge, IconButton, Menu, Modal, Money, Progress, Select, Tabs, cn } from '../components/ui'
-import { browserDownload, call, isTauri, pickSave, printPage, type Row } from '../lib/api'
-import { addDays, addMonths, diffDays, fmtDate, lastMonths, monthOf, monthsIn, monthTitle, today, weekStart, yearOf } from '../lib/dates'
+import { call, type Row } from '../lib/api'
+import { addDays, diffDays, fmtDate, monthOf, today, weekStart, yearOf } from '../lib/dates'
 import { digits, num, plain, rateText } from '../lib/format'
-import { errText, labels, t } from '../lib/i18n'
+import { errText, t } from '../lib/i18n'
 import { isRtl } from '../lib/prefs'
 import { useApp, useData } from '../lib/store'
 
@@ -19,7 +19,7 @@ const spans = () => {
 const pick = ({ from, to }: { from: string; to: string }) => ({ from, to })
 const spanText = (s: { from: string; to: string }) => (s.from === s.to ? fmtDate(s.from) : `${fmtDate(s.from)} – ${fmtDate(s.to)}`)
 const inflow = (r: Row) => (r.kind === 'income' ? 1 : r.kind === 'expense' ? -1 : 0)
-const sysText = (s: string) => t(s)
+export const sysText = (s: string) => t(s)
 
 /** Turn a stored record into editable form values. */
 export function txForm(r: Row): Row {
@@ -105,14 +105,14 @@ function useTx(extra: Row) {
 }
 
 /** The same figure in the user's other chosen currencies, side by side. */
-function Also({ items, k }: { items: Row[]; k: string }) {
+export function Also({ items, k }: { items: Row[]; k: string }) {
   const { openForm } = useApp()
   if (!items.length) return null
   return (
-    <div className={cn('mt-3 grid divide-x rounded-md bg-raised py-2', items.length > 1 && 'grid-cols-2')}>{items.map((x) => (
-      <div key={x.currency} className="min-w-0 px-3"><p className="text-[11px] font-medium leading-snug text-soft">{x.currency}</p>{x.missing
+    <div className="mt-3 flex flex-wrap gap-y-1.5 overflow-hidden rounded-md bg-raised py-2">{items.map((x) => (
+      <div key={x.currency} className="-ms-px min-w-fit flex-1 border-s px-3"><p className="text-[11px] font-medium leading-snug text-soft">{x.currency}</p>{x.missing
         ? <button className="max-w-full truncate text-[13px] font-medium text-warn underline-offset-4 hover:underline" onClick={() => openForm('rate', { currency: x.missing })}>{t('Enter the {c} rate', { c: x.currency })}</button>
-        : <p className="truncate text-[14px] font-semibold leading-snug"><Money v={x[k]} cur={x.currency} code={false} /></p>}</div>
+        : <p className="text-[14px] font-semibold leading-snug"><Money v={x[k]} cur={x.currency} code={false} /></p>}</div>
     ))}</div>
   )
 }
@@ -404,47 +404,6 @@ export function Assets() {
         actions={(a) => <>{a.files > 0 && <IconButton icon={Paperclip} label={t('Files')} onClick={() => setFiles(a)} />}<Menu trigger={<IconButton icon={MoreHorizontal} label={t('Actions')} />} items={[{ label: t('Update value'), icon: TrendingUp, hidden: !!a.sold_at, run: () => openForm('revalue', { asset_id: a.id, name: a.name, currency: a.currency, value: plain(a.value_minor, a.currency) }) }, { label: t('Sell'), icon: HandCoins, hidden: !!a.sold_at, run: () => openForm('sell', { asset_id: a.id, name: a.name, currency: a.currency, value: plain(a.value_minor, a.currency) }) }, { label: t('Files'), icon: Paperclip, run: () => setFiles(a) }, { label: t('Edit'), icon: Pencil, run: () => openForm('asset', a) }, { label: t('Delete'), icon: Trash2, danger: true, run: () => remove('assets', a.id, a.name, t('Its ledger postings are removed too, so balances may change. To record a sale, use Sell instead.')) }]} /></>} />
       </Card>
       {files && <Attachments type="asset" id={files.id} title={files.name} onClose={() => setFiles(null)} />}
-    </>
-  )
-}
-
-export function Reports() {
-  const { toast, run } = useApp()
-  const [kind, setKind] = useState('month')
-  const [at, setAt] = useState(today())
-  const [cf, setCf] = useState(addDays(today(), -30)), [ct, setCt] = useState(today())
-  const p = kind === 'month' ? monthOf(at) : kind === 'year' ? yearOf(at) : { from: cf, to: ct < cf ? cf : ct }
-  const months = kind === 'month' ? lastMonths(p.from, 6) : monthsIn(p.from, p.to)
-  const ofp = { month: monthOf(p.to < today() ? p.to : today()), year: yearOf(p.to < today() ? p.to : today()) }
-  const args = { from: p.from, to: p.to, months, ...ofp }
-  const { data: r, error } = useData('report', args)
-  const title = kind === 'month' ? monthTitle(at) : kind === 'year' ? digits(monthTitle(p.from).split(' ').pop()!) : `${fmtDate(p.from)} – ${fmtDate(p.to)}`
-  const excel = async () => {
-    const name = `PLOS-${p.from}-${p.to}.xlsx`
-    const a = { ...args, labels: labels(), rtl: isRtl(), from_label: fmtDate(p.from), to_label: fmtDate(p.to) }
-    try {
-      if (!isTauri()) return browserDownload(name, (await call('report.xlsx', a)).data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-      const path = await pickSave(name, 'xlsx')
-      if (path) await run('report.xlsx', { ...a, path }, t('Report saved'))
-    } catch (x: any) { if (x?.code) toast(errText(x), true) }
-  }
-  const L = ({ k, v, sign, strong }: { k: string; v: number; sign?: boolean; strong?: boolean }) => <div className={cn('flex justify-between gap-4 border-b py-2 last:border-0', strong && 'font-semibold')}><span className={strong ? '' : 'text-soft'}>{k}</span><Money v={v} cur={r.currency} sign={sign} /></div>
-  return (
-    <>
-      <PageHead title={t('nav:reports')}><Button onClick={() => void printPage()}><Printer size={16} />{t('Print or save as PDF')}</Button><Button v="primary" onClick={excel}><FileSpreadsheet size={16} />{t('Export to Excel')}</Button></PageHead>
-      <div className="mb-5 flex flex-wrap items-center gap-3"><Tabs value={kind} onChange={setKind} items={[{ value: 'month', label: t('Monthly') }, { value: 'year', label: t('Annual') }, { value: 'custom', label: t('Custom') }]} />
-        {kind === 'custom' ? <span className="noprint flex items-center gap-2"><span className="w-44"><DateInput label={t('From')} value={cf} onChange={setCf} /></span>–<span className="w-44"><DateInput label={t('To')} value={ct} onChange={setCt} /></span></span>
-          : <span className="noprint flex gap-1"><Button size="sm" onClick={() => setAt(addMonths(at, kind === 'month' ? -1 : -12))}>{t('Previous')}</Button><Button size="sm" onClick={() => setAt(addMonths(at, kind === 'month' ? 1 : 12))}>{t('Next')}</Button></span>}
-        <h2 className="text-xl font-semibold">{title}</h2></div>
-      {error && <RateProblem error={error} />}
-      {r && <div className="grid gap-5 lg:grid-cols-2">
-        <Card title={t('Cash flow')}><L k={t('Total income')} v={r.income} /><L k={t('Total expenses')} v={r.expense} /><L k={t('Net cash flow')} v={r.net} sign strong /></Card>
-        <Card title={t('Not counted as income or expense')}><L k={t('Transfers between accounts')} v={r.transfers} /><L k={t('Moved to savings')} v={r.saved} sign /><L k={t('Debt repaid')} v={r.repaid} /><L k={t('Asset valuation changes')} v={r.revaluation} sign /></Card>
-        <TrendChart title={t('Income and expenses')} data={r.trend} kind="bar" cur={r.currency} series={[{ key: 'income', label: t('Income'), color: 1 }, { key: 'expense', label: t('Expenses'), color: 2 }]} /><TrendChart title={t('Net worth history')} data={r.trend} kind="area" cur={r.currency} series={[{ key: 'net_worth', label: t('Net worth') }]} />
-        {['expense', 'income'].map((k) => { const l = r.categories.filter((c: Row) => c.kind === k && c.amount), tot = r[k]; return <Card key={k} title={k === 'expense' ? t('Expenses by category') : t('Income by category')}>{l.length ? <ul className="space-y-3">{l.map((c: Row) => <li key={c.category_id}><div className="mb-1 flex justify-between"><span>{sysText(c.category)}</span><span><Money v={c.amount} cur={r.currency} /> <span className="text-sm text-soft">{num(tot ? Math.round((c.amount / tot) * 100) : 0)}%</span></span></div><div className="h-1.5 rounded-full bg-line"><div className={cn('h-full rounded-full', k === 'expense' ? 'bg-c2' : 'bg-c1')} style={{ width: `${Math.max(0, Math.min(100, (c.amount / tot) * 100))}%` }} /></div></li>)}</ul> : <Empty text={t('Nothing recorded in this period.')} />}</Card> })}
-        <Card title={t('Position at the end of the period')}><L k={t('Account balances')} v={r.position.accounts} /><L k={t('Total savings')} v={r.position.savings} /><L k={t('Total assets')} v={r.position.total_assets} /><L k={t('Outstanding debts')} v={r.position.debts} /><L k={t('Net worth')} v={r.position.net_worth} strong /></Card>
-        <Card title={t('Budget performance')}>{r.budgets.length ? <div className="space-y-4">{r.budgets.map((b: Row) => <BudgetRow key={b.id} b={b} />)}</div> : <Empty text={t('No budgets set.')} />}</Card>
-      </div>}
     </>
   )
 }

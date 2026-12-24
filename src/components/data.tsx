@@ -3,7 +3,7 @@ import { DropdownMenu as M } from 'radix-ui'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { browserDownload, call, fileToB64, isTauri, pickSave, type Row } from '../lib/api'
-import { monthShort, monthTitle } from '../lib/dates'
+import { fmtDay, fmtLong, monthShort, monthStart, monthTitle, parts } from '../lib/dates'
 import { compact, decimals, digits, fileSize, num } from '../lib/format'
 import { errText, t } from '../lib/i18n'
 import { isRtl } from '../lib/prefs'
@@ -113,22 +113,22 @@ export function StatCard({ icon, title, note, value, none, add, action, tone = '
 // ------------------------------------------------------------------ charts
 
 type Series = { key: string; label: string; color?: 1 | 2 | 3 }
-export function TrendChart({ title, data, series, cur, kind = 'line', height = 240, className }: { title?: string; data: Row[]; series: Series[]; cur: string; kind?: 'line' | 'bar' | 'area'; height?: number; className?: string }) {
+export function TrendChart({ title, data, series, cur, kind = 'line', by = 'month', height = 240, className }: { title?: string; data: Row[]; series: Series[]; cur: string; kind?: 'line' | 'bar' | 'area'; by?: 'month' | 'day'; height?: number; className?: string }) {
   const [table, setTable] = useState(false)
-  const rtl = isRtl()
+  const rtl = isRtl(), one = by === 'day' && data.length > 7 && monthStart(data[0].key) === monthStart(data[data.length - 1].key), short = one ? (d: string) => digits(parts(d).d) : by === 'day' ? fmtDay : monthShort, long = by === 'day' ? fmtLong : monthTitle
   const has = data.some((d) => series.some((s) => d[s.key]))
   const col = (s: Series) => `var(--c${s.color ?? 1})`
   const axis = { stroke: 'transparent', tick: { fill: 'var(--soft)', fontSize: 12 }, tickLine: false } as const
   const body = (
     <>
       <CartesianGrid vertical={false} stroke={'var(--line)'} />
-      <XAxis dataKey="key" reversed={rtl} tickFormatter={monthShort} minTickGap={14} {...axis} />
+      <XAxis dataKey="key" reversed={rtl} tickFormatter={short} minTickGap={14} {...axis} />
       <YAxis orientation={rtl ? 'right' : 'left'} width={56} tickFormatter={(v) => compact(v, cur)} tickCount={5} {...axis} />
       <ReferenceLine y={0} stroke={'var(--steel)'} />
       <Tooltip cursor={kind === 'bar' ? { fill: 'var(--raised)' } : { stroke: 'var(--steel)' }} isAnimationActive={false}
         content={({ active, payload, label }) => active && payload?.length ? (
           <div dir={rtl ? 'rtl' : 'ltr'} className="rounded-md border bg-surface px-3 py-2 text-sm text-ink shadow-float">
-            <p className="mb-1 font-semibold">{monthTitle(String(label))}</p>
+            <p className="mb-1 font-semibold">{long(String(label))}</p>
             {series.map((s) => <p key={s.key} className="flex items-center justify-between gap-5"><span className="flex items-center gap-2 text-soft"><i className="size-2.5 rounded-sm" style={{ background: col(s) }} />{s.label}</span><Money v={payload[0].payload[s.key]} cur={cur} /></p>)}
           </div>
         ) : null} />
@@ -148,7 +148,7 @@ export function TrendChart({ title, data, series, cur, kind = 'line', height = 2
   return (
     <Card title={title} className={className} action={has && <IconButton className="noprint" icon={table ? ChartNoAxesCombined : Table2} label={table ? t('Show chart') : t('Show table')} onClick={() => setTable(!table)} />}>
       {series.length > 1 && has && !table && <div className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-soft">{series.map((s) => <span key={s.key} className="flex items-center gap-2"><i className="size-2.5 rounded-sm" style={{ background: col(s) }} />{s.label}</span>)}</div>}
-      {table ? <DataTable rows={data} empty={null} cols={[{ key: 'key', label: t('Month'), render: (r) => monthTitle(r.key) }, ...series.map((s) => ({ key: s.key, label: s.label, end: true, money: (r: Row) => [r[s.key], cur] as [number, string], render: (r: Row) => <Money v={r[s.key]} cur={cur} /> }))]} /> : chart}
+      {table ? <DataTable rows={data} empty={null} cols={[{ key: 'key', label: by === 'day' ? t('Date') : t('Month'), render: (r) => long(r.key) }, ...series.map((s) => ({ key: s.key, label: s.label, end: true, money: (r: Row) => [r[s.key], cur] as [number, string], render: (r: Row) => <Money v={r[s.key]} cur={cur} /> }))]} /> : chart}
     </Card>
   )
 }
