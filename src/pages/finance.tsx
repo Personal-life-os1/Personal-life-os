@@ -1,6 +1,6 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, FileSpreadsheet, HandCoins, MoreHorizontal, Paperclip, Pencil, Plus, Printer, RefreshCw, Repeat, SkipForward, Trash2, TrendingUp, Landmark, PiggyBank, Scale, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarCheck2, CalendarDays, CalendarRange, Sun, FileSpreadsheet, HandCoins, MoreHorizontal, Paperclip, Pencil, Plus, Printer, RefreshCw, Repeat, SkipForward, Trash2, TrendingUp, Landmark, PiggyBank, Scale, Wallet } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { DataTable, Attachments, PageHead, SearchBox, StatCard, TrendChart, type Col } from '../components/data'
+import { CardHead, DataTable, Attachments, PageHead, SearchBox, StatCard, TrendChart, type Col } from '../components/data'
 import { catName, freqs } from '../components/forms'
 import { Badge, Button, Card, DateInput, Empty, Loading, StatusBadge, IconButton, Menu, Modal, Money, Progress, Select, Tabs, cn } from '../components/ui'
 import { browserDownload, call, isTauri, pickSave, printPage, type Row } from '../lib/api'
@@ -14,7 +14,7 @@ export const periods = () => ({ month: monthOf(today()), year: yearOf(today()) }
 /** Day, week, month and year around today, following the user's calendar and first day of the week. */
 const spans = () => {
   const d = today(), w = weekStart(d)
-  return [{ key: 'day', now: t('Today'), from: d, to: d }, { key: 'week', now: t('This week'), from: w, to: addDays(w, 6) }, { key: 'month', now: t('This month'), ...pick(monthOf(d)) }, { key: 'year', now: t('This year'), ...pick(yearOf(d)) }]
+  return [{ key: 'day', icon: Sun, now: t('Today'), from: d, to: d }, { key: 'week', icon: CalendarRange, now: t('This week'), from: w, to: addDays(w, 6) }, { key: 'month', icon: CalendarDays, now: t('This month'), ...pick(monthOf(d)) }, { key: 'year', icon: CalendarCheck2, now: t('This year'), ...pick(yearOf(d)) }]
 }
 const pick = ({ from, to }: { from: string; to: string }) => ({ from, to })
 const spanText = (s: { from: string; to: string }) => (s.from === s.to ? fmtDate(s.from) : `${fmtDate(s.from)} – ${fmtDate(s.to)}`)
@@ -192,7 +192,7 @@ function Totals({ args, tab, filtered }: { args: Row; tab: string; filtered: boo
     <StatCard key={k} tone={tone} icon={icon} title={title} note={filtered ? t('Total for the chosen filters') : t('Total of everything recorded')}
       value={<><p className="text-figure font-semibold leading-tight"><Money v={s[k]} cur={s.currency} className={tone === 'good' ? 'text-good' : 'text-bad'} /></p><Also items={s.also} k={k} /></>} />
   )
-  return <div className="mb-5 grid gap-5 sm:grid-cols-2">
+  return <div className={cn('mb-5 grid gap-5', tab === 'all' && 'sm:grid-cols-2')}>
     {tab !== 'expense' && card('income', t('Total income'), ArrowDownLeft, 'good')}
     {tab !== 'income' && card('expense', t('Total expenses'), ArrowUpRight, 'bad')}
   </div>
@@ -204,12 +204,12 @@ function ExpenseSpans({ args, onPick }: { args: Row; onPick: (from: string, to: 
 }
 function SpanTile({ s, args, on, onPick }: { s: ReturnType<typeof spans>[number]; args: Row; on: boolean; onPick: (from: string, to: string) => void }) {
   const { data: v } = useData('tx.totals', { ...args, ...pick(s) })
-  if (!v) return <Loading className="h-32" />
+  if (!v) return <Loading className="h-44" />
   return (
-    <button aria-pressed={on} onClick={() => (on ? onPick('', '') : onPick(s.from, s.to))} className={cn('card min-w-0 rounded-lg border bg-surface p-4 text-start text-ink shadow-card transition-[border-color] duration-200 hover:border-steel', on && 'lead')}>
-      <span className="flex items-baseline justify-between gap-2"><span className="text-card font-semibold">{t('span:' + s.key)}</span><span className="text-small text-soft">{s.now}</span></span>
-      <span className="mt-2 block text-[20px] font-semibold leading-tight"><Money v={v.expense} cur={v.currency} /></span>
-      <span className="mt-2 block border-t pt-2">{v.also.map((x: Row) => <span key={x.currency} className="flex items-baseline justify-between gap-2 text-[13px]"><span className="text-[11px] text-soft">{x.currency}</span>{x.missing ? <span className="text-warn">{t('Rate needed')}</span> : <Money v={x.expense} cur={x.currency} code={false} className="font-medium" />}</span>)}</span>
+    <button aria-pressed={on} onClick={() => (on ? onPick('', '') : onPick(s.from, s.to))} className={cn('card flex min-w-0 flex-col rounded-lg border bg-surface p-4 text-start text-ink shadow-card transition-[border-color] duration-200 hover:border-steel', on && 'lead')}>
+      <span className="flex min-w-0 items-center gap-3"><CardHead icon={s.icon} tone="bad" title={t('span:' + s.key)} note={s.now} /></span>
+      <span className="mt-4 block text-[22px] font-semibold leading-tight"><Money v={v.expense} cur={v.currency} /></span>
+      {!!v.also.length && <span className="mt-3 flex flex-wrap gap-x-2 gap-y-1.5 rounded-md bg-raised px-3 py-2">{v.also.map((x: Row) => <span key={x.currency} className="flex-1"><span className="block text-[11px] font-medium leading-snug text-soft">{x.currency}</span><span className="block text-[13.5px] font-semibold leading-snug">{x.missing ? <span className="text-warn">{t('Rate needed')}</span> : <Money v={x.expense} cur={x.currency} code={false} />}</span></span>)}</span>}
     </button>
   )
 }

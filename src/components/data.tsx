@@ -91,9 +91,13 @@ export function PageHead({ title, text, children }: { title: string; text?: Reac
 /** Each kind of figure keeps one colour wherever it appears. */
 const TONES = { good: 'bg-good/10 text-good', bad: 'bg-bad/10 text-bad', warn: 'bg-warn/10 text-warn', info: 'bg-info/10 text-info', gold: 'bg-gold/18 text-goldink', plain: 'bg-(--head) text-ink' }
 export type Tone = keyof typeof TONES
+/** Coloured icon, name and a short note beneath it. */
+export const CardHead = ({ icon: I, tone = 'plain', title, note }: { icon: Icon; tone?: Tone; title: string; note?: string }) => (
+  <><span className={cn('grid size-10 shrink-0 place-items-center rounded-lg', TONES[tone])}><I size={20} strokeWidth={1.8} /></span><span className="min-w-0 text-start"><h2 className="truncate text-card font-semibold leading-snug">{title}</h2>{note && <span className="block truncate text-small leading-snug text-soft">{note}</span>}</span></>
+)
 /** A key figure. With nothing recorded yet it shows `none` and the one thing to do next (`action`). `lead` is the navy card. */
-export function StatCard({ icon: I, title, note, value, none, add, action, tone = 'plain', lead, onOpen, children }: { icon: Icon; title: string; note?: string; value?: ReactNode; none?: string; add?: ReactNode; action?: ReactNode; tone?: Tone; lead?: boolean; onOpen?: () => void; children?: ReactNode }) {
-  const head = <><span className={cn('grid size-10 shrink-0 place-items-center rounded-lg', TONES[tone])}><I size={20} strokeWidth={1.8} /></span><span className="min-w-0"><h2 className="truncate text-card font-semibold leading-snug">{title}</h2>{note && value && <span className="block truncate text-small leading-snug text-soft">{note}</span>}</span></>
+export function StatCard({ icon, title, note, value, none, add, action, tone = 'plain', lead, onOpen, children }: { icon: Icon; title: string; note?: string; value?: ReactNode; none?: string; add?: ReactNode; action?: ReactNode; tone?: Tone; lead?: boolean; onOpen?: () => void; children?: ReactNode }) {
+  const head = <CardHead icon={icon} tone={tone} title={title} note={value ? note : undefined} />
   return (
     <section aria-label={title} className={cn('card flex min-w-0 flex-col rounded-lg border bg-surface p-5 text-ink shadow-card transition-[border-color] duration-200 hover:border-steel', lead && 'lead')}>
       <div className="flex items-center justify-between gap-2">
