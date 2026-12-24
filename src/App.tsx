@@ -170,7 +170,7 @@ function Background({ onLock }: { onLock: () => void }) {
 function Sidebar({ page, go, open }: { page: string; go: (p: string) => void; open: boolean }) {
   return (
     <nav aria-label={t('Main menu')} className={cn('noprint flex shrink-0 flex-col bg-navy text-white transition-[width] duration-200 dark:border-e', open ? 'w-60' : 'w-16')}>
-      <div className={cn('flex h-15 shrink-0 items-center gap-3 border-b border-white/10', open ? 'px-5' : 'justify-center')}><Emblem size={32} />{open && <p lang="ar" className="text-[18px] font-semibold tracking-tight">{APP_NAME}</p>}</div>
+      <div className={cn('flex h-15 shrink-0 items-center gap-3 border-b border-white/10', open ? 'px-5' : 'justify-center')}><Emblem size={32} />{open && <p lang="ar" className="font-arabic text-[21px] font-bold">{APP_NAME}</p>}</div>
       <ul className={cn('min-h-0 flex-1 space-y-0.5 overflow-y-auto py-3 [scrollbar-color:#ffffff33_transparent] [scrollbar-width:thin]', open ? 'px-3' : 'px-2')}>
         {NAV.map((n) => { const on = page === n.id, l = t('nav:' + n.id); return (
           <li key={n.id} className={cn(!n.child && 'pt-1')}><button aria-current={on ? 'page' : undefined} aria-label={l} title={open ? undefined : l} onClick={() => go(n.id)}

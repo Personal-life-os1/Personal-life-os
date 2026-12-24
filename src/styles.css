@@ -25,6 +25,7 @@
   /* English in Inter; Pashto and Arabic in the user's own typeface when there is one, else Noto Sans Arabic. */
   --font-sans: 'Inter Variable', 'PLOS Script', 'Noto Sans Arabic', system-ui, sans-serif;
   --font-display: var(--font-sans);
+  --font-arabic: 'Amiri', 'PLOS Script', 'Noto Sans Arabic', serif;
   --radius-sm: 6px; /* badges */
   --radius-md: 8px; /* buttons, fields */
   --radius-lg: 12px; /* cards, dialogs */

@@ -134,7 +134,7 @@ export function Settings({ version }: { version: string }) {
           <Line label={t('Online exchange rates')} hint={t('When on, the Update button asks exchangerate-api.com for today’s rates. Only your ledger currency code is sent.')}><Toggle label={t('Online exchange rates')} checked={s.online_rates === '1'} onChange={(v) => run('settings.set', { online_rates: v ? '1' : '0' }).catch(() => {})} /></Line>
           <Line label={t('Ledger currency')} hint={t('Fixed when the application was set up.')}><b>{ref.book}</b></Line>
         </Card>
-        <Card title={t('About')}><UpdateLine on={s.auto_update !== '0'} /><div className="mt-4 flex items-center gap-4"><Emblem size={52} /><div><p lang="ar" className="text-xl font-semibold">{APP_NAME}</p><p className="text-soft">{t('Self-accounting, for a good life')}</p></div></div><p className="mt-2 text-sm text-soft">{t('Version')} {cleanNumber(version)}</p></Card>
+        <Card title={t('About')}><UpdateLine on={s.auto_update !== '0'} /><div className="mt-4 flex items-center gap-4"><Emblem size={52} /><div><p lang="ar" className="font-arabic text-2xl font-bold">{APP_NAME}</p><p className="text-soft">{t('Self-accounting, for a good life')}</p></div></div><p className="mt-2 text-sm text-soft">{t('Version')} {cleanNumber(version)}</p></Card>
       </div>
     </>
   )

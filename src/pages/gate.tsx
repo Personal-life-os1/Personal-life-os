@@ -19,7 +19,7 @@ function Verse() {
       const b = box.current, p = line.current
       if (!b || !p || !b.clientWidth) return
       p.style.fontSize = '100px'
-      p.style.fontSize = `${Math.min(36, Math.floor((b.clientWidth - 4) / p.offsetWidth * 1000) / 10)}px`
+      p.style.fontSize = `${Math.min(40, Math.floor((b.clientWidth - 4) / p.offsetWidth * 1000) / 10)}px`
     }
     fit()
     addEventListener('resize', fit)
@@ -29,7 +29,7 @@ function Verse() {
   const [ps, ar, en] = v.source
   return (
     <figure ref={box} className="min-w-0">
-      <blockquote><p ref={line} lang="ar" dir="rtl" data-verse className="w-max whitespace-nowrap font-semibold leading-[2] text-white">{v.ar}</p>
+      <blockquote><p ref={line} lang="ar" dir="rtl" data-verse className="w-max whitespace-nowrap font-arabic font-bold leading-[2] text-white">{v.ar}</p>
         {prefs.language !== 'ar' && <p className="mt-4 text-[1.05rem] leading-[1.9] text-[#d5dce4]">{prefs.language === 'ps' ? v.ps : v.en}</p>}</blockquote>
       <figcaption className="mt-4 text-sm font-medium text-gold">{digits(prefs.language === 'ps' ? ps : prefs.language === 'ar' ? ar : en)}</figcaption>
     </figure>
@@ -61,7 +61,7 @@ export function Gate({ status, onOpen }: { status: Row; onOpen: () => void }) {
   if (status.fatal) return <div className="grid h-full place-items-center p-8 text-center"><p className="text-bad">{errText(status.fatal)}</p></div>
   return (
     <div className="grid h-full lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <aside className="hidden flex-col min-w-0 justify-between bg-navy p-12 text-ivory lg:flex"><div className="flex items-center gap-4"><Emblem size={64} /><div><p lang="ar" className="text-[1.7rem] font-semibold leading-snug text-white">{APP_NAME}</p><p className="mt-1 text-gold">{t('Self-accounting, for a good life')}</p></div></div>
+      <aside className="hidden flex-col min-w-0 justify-between bg-navy p-12 text-ivory lg:flex"><div className="flex items-center gap-4"><Emblem size={64} /><div><p lang="ar" className="font-arabic text-[2.1rem] font-bold leading-[1.35] text-white">{APP_NAME}</p><p className="mt-1 text-gold">{t('Self-accounting, for a good life')}</p></div></div>
         <Verse />
         <p className="max-w-sm text-[#abb8c6]">{t('Everything is stored encrypted on this computer and works without the internet.')}</p></aside>
       <div className="flex flex-col overflow-y-auto p-8"><div className="flex justify-end"><div className="w-36"><Select label={t('Language')} value={prefs.language} onChange={(l) => setPrefs({ language: l as Lang, ...langDefaults[l as Lang] })} options={langs} /></div></div>
