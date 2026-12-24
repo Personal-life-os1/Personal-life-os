@@ -78,7 +78,6 @@ function Shell({ version, onLock, onReload }: { version: string; onLock: () => v
   )
 }
 function Page({ id, version, onReload }: { id: string; version: string; onReload: () => void }) {
-  const { data: s } = useData('settings')
   switch (id) {
     case 'life': return <PersonalLife />
     case 'tasks': return <Tasks />
@@ -98,7 +97,7 @@ function Page({ id, version, onReload }: { id: string; version: string; onReload
     case 'reports': return <Reports />
     case 'security': return <SecurityBackup onReload={onReload} />
     case 'settings': return <Settings version={version} />
-    default: return <Dashboard name={s?.name ?? ''} />
+    default: return <Dashboard />
   }
 }
 

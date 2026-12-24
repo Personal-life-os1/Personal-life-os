@@ -1,5 +1,5 @@
 import { Bell, CalendarDays, CalendarClock, CircleAlert, FileWarning, HandCoins, History, Info, ListChecks, PiggyBank, Repeat, Target, TriangleAlert, Wallet } from 'lucide-react'
-import { DonutChart, PageHead, TrendChart } from '../components/data'
+import { DonutChart, TrendChart } from '../components/data'
 import { catName } from '../components/forms'
 import { Badge, Button, Card, Empty, Loading, Money, Progress, StatusBadge, cn, type Icon } from '../components/ui'
 import type { Row } from '../lib/api'
@@ -46,14 +46,14 @@ function SavingsOverview() {
   return <Card className="lg:col-span-6" title={t('Savings goals')} action={<More to="savings" />}>{data.length ? <ul className="space-y-4">{data.slice(0, 4).map((g) => { const pct = (g.saved_minor / g.target_minor) * 100; return <li key={g.id}><div className="mb-1.5 flex flex-wrap justify-between gap-x-3"><span className="truncate font-medium" dir="auto">{g.name}</span><span className="text-small text-soft"><Money v={g.saved_minor} cur={g.currency} className="text-[13.5px] font-semibold text-ink" /> {t('of')} <Money v={g.target_minor} cur={g.currency} /></span></div><Progress label={g.name} pct={pct} /></li> })}</ul> : <Empty icon={PiggyBank} text={t('Set a target and move money toward it. Savings are never counted as spending.')} action={t('New savings goal')} onAction={() => openForm('savings')} />}</Card>
 }
 
-export function Dashboard({ name }: { name: string }) {
+export function Dashboard() {
   const { openForm, go, ref } = useApp()
   const y = yearOf(today())
   const { data: d, error } = useData('dashboard', { ...periods(), months: lastMonths(today(), 12) })
   const { data: r } = useData('report', { from: y.from, to: y.to, months: [], ...periods() })
   const { data: tx } = useData<Row[]>('tx.list', { limit: 8 })
   const others = (['shamsi', 'hijri', 'gregorian'] as const).filter((c) => c !== prefs.calendar)
-  const head = <PageHead title={name ? t('Welcome, {name}', { name }) : t('nav:dashboard')} text={<span className="flex flex-wrap items-center gap-x-3"><span className="text-ink">{fmtLong(today())}</span>{others.map((c) => <bdi key={c} className="border-s ps-3">{fmtDate(today(), c)}</bdi>)}</span>} />
+  const head = <header className="mb-5"><h1 className="sr-only">{t('nav:dashboard')}</h1><p className="flex flex-wrap items-center gap-x-3 text-soft"><span className="text-card font-semibold text-ink">{fmtLong(today())}</span>{others.map((c) => <bdi key={c} className="border-s ps-3">{fmtDate(today(), c)}</bdi>)}</p></header>
   if (error) return <>{head}<RateProblem error={error} /></>
   if (!d) return <>{head}<Loading className="h-96" /></>
   const cur = d.currency

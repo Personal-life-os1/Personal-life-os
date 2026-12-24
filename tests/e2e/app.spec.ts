@@ -43,7 +43,8 @@ test('first setup gives a recovery code', async () => {
   await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled()
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Continue' }).click()
-  await expect(main().getByRole('heading', { name: 'Welcome, Ahmad' })).toBeVisible()
+  await expect(main().getByRole('heading', { name: 'Dashboard' })).toBeAttached()
+  await expect(main()).not.toContainText('Welcome')
   await expect(main().getByText('You have not recorded any income yet.')).toBeVisible() // no invented figures
 })
 test('accounts, income, expense and transfer reach the dashboard', async () => {

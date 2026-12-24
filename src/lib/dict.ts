@@ -529,7 +529,6 @@ export const dict: Record<string, [string, string]> = {
   "Week": ["اونۍ", "أسبوع"],
   "Week starts on": ["د اونۍ پیل", "بداية الأسبوع"],
   "Welcome back": ["بېرته ښه راغلاست", "مرحبًا بعودتك"],
-  "Welcome, {name}": ["{name}، ښه راغلاست", "مرحبًا، {name}"],
   "When off, you confirm each payment yourself.": ["که بند وي، هره ورکړه پخپله تاییدوئ.", "عند إيقافه تؤكد كل دفعة بنفسك."],
   "When on, the Update button asks exchangerate-api.com for today’s rates. Only your ledger currency code is sent.": ["که چالان وي، د «تازه کول» تڼۍ له exchangerate-api.com د نن نرخونه غواړي. یوازې د حساب کتاب د اسعارو کوډ لېږل کېږي.", "عند تفعيله يطلب زر التحديث أسعار اليوم من exchangerate-api.com، ولا يُرسل سوى رمز عملة دفاترك."],
   "When you have not used the application for this long.": ["چې تر دې مودې پروګرام ونه کاروئ.", "عند عدم استخدام التطبيق لهذه المدة."],
