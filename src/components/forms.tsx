@@ -107,6 +107,8 @@ function build(name: string, i: Row, r: Ref): FormDef {
         ],
         submit: save('accounts'), done: t('Saved'),
       }
+    case 'balance':
+      return { title: `${t('Current balance')}: ${i.name}`, initial: { balance: '', rate: '' }, fields: [{ name: 'balance', label: t('How much is in it now?'), type: 'money', required: true, full: true, suffix: () => i.currency, hint: t('Write the real amount today. Your recorded expenses stay, and the difference is not counted as income.') }, rate(() => i.currency)], submit: (v) => call('accounts.balance', { account_id: i.account_id, ...v }), done: t('Saved') }
     case 'category':
       return { title: T(t('New category'), t('Edit category')), initial: { kind: 'expense', name: '' }, fields: [...(edit ? [] : [{ name: 'kind', label: t('Type'), type: 'select', options: opts(['income', 'expense'], 'kind:'), required: true } as Field]), { name: 'name', label: t('Name'), required: true }], submit: save('categories'), done: t('Saved') }
     case 'debt':

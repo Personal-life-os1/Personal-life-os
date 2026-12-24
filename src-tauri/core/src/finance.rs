@@ -317,13 +317,39 @@ pub fn accounts(c: &Connection) -> R<Value> {
     let t = today();
     let mut v = rows(c,
         "SELECT a.*, COALESCE((SELECT SUM(amount_minor) FROM v_entries WHERE owner_type='account' AND owner_id=a.id AND date<=?1),0) AS balance_minor,
-          (SELECT COUNT(*) FROM v_entries WHERE owner_type='account' AND owner_id=a.id) AS uses
+          (SELECT COUNT(*) FROM v_entries WHERE owner_type='account' AND owner_id=a.id) AS uses,
+          EXISTS(SELECT 1 FROM transactions t WHERE t.kind='opening' AND t.ref_type='account' AND t.ref_id=a.id AND t.notes='balance' AND t.voided_at IS NULL) AS confirmed
          FROM accounts a WHERE deleted_at IS NULL ORDER BY archived, id", &[&t])?;
     for r in &mut v {
         // Without a rate the balance is still shown in its own currency; the converted value stays empty.
         r["report_minor"] = json!(exchange(c, r.i("balance_minor")?, &r.s("currency")?, &rep, &t).ok());
+        // Money in hand cannot be below zero: spending was recorded before the balance was entered.
+        // Cards may be negative, and so may any account whose balance the user has confirmed.
+        r["unset"] = json!(r.i("balance_minor")? < 0 && r["type"] != "card" && !r.b("confirmed"));
     }
     Ok(json!(v))
+}
+/// Make an account match its real balance. The difference is an opening amount, never income or expense.
+pub fn set_balance(c: &Connection, a: &Value) -> R<Value> {
+    let id = a.i("account_id")?;
+    let cur = account_currency(c, id)?;
+    let want = parse_minor(&a.s("balance")?, decimals(c, &cur)?)?;
+    let t = today();
+    let diff = want - scalar(c, "SELECT SUM(amount_minor) FROM v_entries WHERE owner_type='account' AND owner_id=?1 AND date<=?2", &[&id, &t])?;
+    // The first time, the starting balance was missing, so it belongs before the first record. Later it is a correction made today.
+    let done = scalar(c, "SELECT COUNT(*) FROM transactions WHERE kind='opening' AND ref_type='account' AND ref_id=?1 AND notes='balance' AND voided_at IS NULL", &[&id])?;
+    let first: Option<String> = c.query_row("SELECT MIN(date) FROM v_entries WHERE owner_type='account' AND owner_id=?1", [id], |r| r.get(0))?;
+    let date = match first { Some(d) if done == 0 && d < t => d, _ => t };
+    if diff != 0 {
+        let rate = posting_rate(c, a, &cur, &date)?;
+        let base = to_book(c, diff, &cur, rate)?;
+        let name: String = c.query_row("SELECT name FROM accounts WHERE id=?1", [id], |r| r.get(0))?;
+        post(c, Head { kind: "opening", date, description: name, notes: Some("balance".into()), amount: diff, cur: cur.clone(), rf: Some(("account", id)), ..Default::default() }, &[
+            Line { ledger: ledger(c, "account", id)?, cur: cur.clone(), amt: diff, base, rate },
+            Line { ledger: ledger(c, "equity", OPENING)?, cur, amt: -diff, base: -base, rate },
+        ])?;
+    }
+    Ok(json!({ "id": id }))
 }
 pub fn save_account(c: &Connection, a: &Value) -> R<Value> {
     if a.oi("id").is_some() {

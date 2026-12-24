@@ -87,6 +87,28 @@ fn trend(c: &Connection, periods: &[Value], rep: &str) -> R<Vec<Value>> {
     Ok(out)
 }
 
+/// Income, spending, debts and possessions side by side. They are never netted against each other here.
+/// arguments: month, year
+pub fn parts(c: &Connection, a: &Value) -> R<Value> {
+    let rep = reporting(c);
+    let sums = |p: &Value| -> R<(i64, i64)> { let (f, t) = range(p)?; let m = flows(c, &f, &t, &rep)?; Ok((total(&m, "income"), total(&m, "expense"))) };
+    let ((im, xm), (iy, xy)) = (sums(&a["month"])?, sums(&a["year"])?);
+    let (p, _) = position(c, &today(), &rep)?;
+    let acc = accounts(c)?;
+    let unset: Vec<&Value> = acc.as_array().unwrap().iter().filter(|x| x.b("unset")).collect();
+    // An account still waiting for its real balance says nothing about what is owned.
+    let money = p.accounts - unset.iter().filter_map(|x| x.oi("report_minor")).sum::<i64>();
+    let any = |sql: &str| scalar(c, sql, &[]).map(|n| n > 0);
+    Ok(json!({
+        "currency": rep, "income_month": im, "income_year": iy, "expense_month": xm, "expense_year": xy, "owed": p.owed, "lent": p.lent,
+        "money": money, "goals": p.savings, "things": p.assets, "own": money + p.savings + p.assets,
+        "unset": unset.iter().map(|x| json!({"id": x["id"], "name": x["name"], "currency": x["currency"]})).collect::<Vec<_>>(),
+        "has_income": any("SELECT COUNT(*) FROM v_entries WHERE owner_type='category' AND class='income'")?,
+        "has_expense": any("SELECT COUNT(*) FROM v_entries WHERE owner_type='category' AND class='expense'")?,
+        "has_debt": any("SELECT COUNT(*) FROM v_entries WHERE owner_type='debt'")?,
+    }))
+}
+
 /// arguments: months (12 periods, oldest first), month, year
 pub fn dashboard(c: &Connection, a: &Value) -> R<Value> {
     let rep = reporting(c);

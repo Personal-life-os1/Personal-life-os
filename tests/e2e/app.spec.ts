@@ -44,7 +44,7 @@ test('first setup gives a recovery code', async () => {
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(main().getByRole('heading', { name: 'Welcome, Ahmad' })).toBeVisible()
-  await expect(main().getByText('0.00').first()).toBeVisible() // no invented figures
+  await expect(main().getByText('You have not recorded any income yet.')).toBeVisible() // no invented figures
 })
 test('accounts, income, expense and transfer reach the dashboard', async () => {
   await main().getByRole('button', { name: 'Add first account' }).click()
@@ -74,8 +74,26 @@ test('accounts, income, expense and transfer reach the dashboard', async () => {
   await page.locator('#f-amount').fill('500')
   await save()
   await nav('Dashboard')
-  await expect(main().locator('section').first()).toContainText('16,750.25') // 10000.50 + 8000 - 1250.25
-  await expect(main().getByText('+6,749.75')).toBeVisible() // the transfer is not an expense
+  const part = (n: string) => main().getByRole('region', { name: n, exact: true })
+  await expect(part('Possessions')).toContainText('16,750.25') // 10000.50 + 8000 - 1250.25
+  await expect(part('Income')).toContainText('8,000.00')
+  await expect(part('Expenses')).toContainText('1,250.25') // the transfer is not an expense
+  await expect(part('Debts')).toContainText('You have no recorded debts.')
+})
+test('spending before entering a balance never shows as negative possessions', async () => {
+  const { id } = await engine('save', { entity: 'accounts', name: 'Pocket', type: 'cash', currency: 'SAR' })
+  const cats = await engine('list', { entity: 'categories' })
+  const tx = await engine('save', { entity: 'transactions', kind: 'expense', date: iso(), account_id: id, category_id: cats.find((c: any) => c.name === 'Health').id, amount: '40' })
+  await page.reload()
+  await main().getByRole('button', { name: 'Enter the balance of Pocket' }).click()
+  await page.locator('#f-balance').fill('60')
+  await save()
+  await expect(main().getByRole('region', { name: 'Possessions' })).toContainText('16,810.25')
+  await expect(main().getByRole('button', { name: 'Enter the balance of Pocket' })).toHaveCount(0)
+  await engine('delete', { entity: 'transactions', id: tx.id })
+  for (const o of await engine('tx.list', { account_id: id })) await engine('delete', { entity: 'transactions', id: o.id })
+  await engine('delete', { entity: 'accounts', id })
+  await page.reload()
 })
 test('editing and undoing a deletion keep balances right', async () => {
   await nav('Income & Expenses')

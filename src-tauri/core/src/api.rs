@@ -481,6 +481,8 @@ fn command(c: &Connection, cmd: &str, a: &Value) -> R<Value> {
         "tx.list" => finance::list_tx(c, a),
         "tx.entries" => finance::entries(c, a.i("id")?),
         "accounts" => finance::accounts(c),
+        "accounts.balance" => finance::set_balance(c, a),
+        "parts" => reports::parts(c, a),
         "debts" => finance::debts(c),
         "debts.pay" => finance::pay_debt(c, a),
         "savings" => finance::savings(c),

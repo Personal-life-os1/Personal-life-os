@@ -175,6 +175,28 @@ fn budgets_and_recurring() {
 }
 
 #[test]
+fn spending_recorded_before_the_balance() {
+    let t = setup("SAR");
+    let (a, day) = (t.acc("Cash", "SAR", "12"), today());
+    t.new("debts", json!({"direction":"owe","counterparty":"K","currency":"SAR","principal":"500","date":day}));
+    t.new("transactions", json!({"kind":"expense","date":day,"account_id":a,"category_id":t.cat("Housing"),"amount":"708"}));
+    let p = json!({"from":add_days(&day,-20).unwrap(),"to":day});
+    let q = || t.ok("parts", json!({"month":p,"year":p}));
+    let r = q();
+    assert_eq!((r["expense_month"].clone(), r["owed"].clone(), r["own"].clone(), r["has_income"].clone()), (json!(70800), json!(50000), json!(0), json!(false)));
+    assert_eq!(r["unset"][0]["name"], "Cash");
+    t.ok("accounts.balance", json!({"account_id":a,"balance":"2000"}));
+    let r = q();
+    assert_eq!((t.bal(a), r["own"].clone(), r["income_month"].clone(), r["expense_month"].clone(), r["owed"].clone()), (200000, json!(200000), json!(0), json!(70800), json!(50000)));
+    assert_eq!(r["unset"], json!([]));
+    t.ok("accounts.balance", json!({"account_id":a,"balance":"2000"}));
+    t.ok("accounts.balance", json!({"account_id":a,"balance":"-5.50"})); // a confirmed overdraft is shown as it is
+    let r = q();
+    assert_eq!((t.bal(a), r["own"].clone(), r["unset"].clone()), (-550, json!(-550), json!([])));
+    t.books();
+}
+
+#[test]
 fn planner() {
     let t = setup("USD");
     let day = today();

@@ -9,3 +9,4 @@ release/
 release.conf.json
 *.key
 *.key.pub
+node_modules
