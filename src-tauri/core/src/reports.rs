@@ -1,0 +1,218 @@
+//! Read-only calculations. Nothing here is stored; every figure is derived from the ledger on request.
+//! Period boundaries come from the interface, so "this month" follows the user's own calendar.
+use crate::{db::setting, finance::*, life, money, util::*};
+use rusqlite::Connection;
+use rust_xlsxwriter::{Color, Format, FormatAlign, Workbook, Worksheet, XlsxError};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+pub fn reporting(c: &Connection) -> String {
+    setting(c, "reporting_currency").unwrap_or_else(|| book(c))
+}
+
+/// Income and expense by category for a period, each entry valued at its own transaction date.
+fn flows(c: &Connection, from: &str, to: &str, rep: &str) -> R<BTreeMap<(String, i64), i64>> {
+    let bk = book(c);
+    let mut m = BTreeMap::new();
+    for r in rows(c, "SELECT class, owner_id, currency, date, SUM(amount_minor) AS a, SUM(base_minor) AS b FROM v_entries WHERE owner_type='category' AND date BETWEEN ?1 AND ?2 GROUP BY class, owner_id, currency, date", &[&from, &to])? {
+        let v = if r.s("currency")? == rep { r.i("a")? } else { exchange(c, r.i("b")?, &bk, rep, &r.s("date")?)? };
+        let class = r.s("class")?;
+        let sign = if class == "income" { -1 } else { 1 };
+        *m.entry((class, r.i("owner_id")?)).or_insert(0) += sign * v;
+    }
+    Ok(m)
+}
+fn total(m: &BTreeMap<(String, i64), i64>, class: &str) -> i64 {
+    m.iter().filter(|(k, _)| k.0 == class).map(|(_, v)| v).sum()
+}
+
+struct Position { accounts: i64, savings: i64, assets: i64, owed: i64, lent: i64 }
+impl Position {
+    fn net(&self) -> i64 { self.accounts + self.savings + self.assets + self.lent - self.owed }
+    fn json(&self, savings_accounts: i64) -> Value {
+        json!({"accounts": self.accounts, "savings": self.savings + savings_accounts, "assets": self.assets, "debts": self.owed, "lent": self.lent,
+               "total_assets": self.accounts + self.savings + self.assets + self.lent, "net_worth": self.net()})
+    }
+}
+/// What was owned and owed at the end of a day, valued at that day's rates.
+fn position(c: &Connection, date: &str, rep: &str) -> R<(Position, i64)> {
+    let mut p = Position { accounts: 0, savings: 0, assets: 0, owed: 0, lent: 0 };
+    for r in rows(c, "SELECT owner_type, class, currency, SUM(amount_minor) AS a FROM v_entries WHERE owner_type IN('account','savings','asset','debt') AND date<=?1 GROUP BY owner_type, class, currency", &[&date])? {
+        let v = exchange(c, r.i("a")?, &r.s("currency")?, rep, date)?;
+        match (r.s("owner_type")?.as_str(), r.s("class")?.as_str()) {
+            ("account", _) => p.accounts += v,
+            ("savings", _) => p.savings += v,
+            ("asset", _) => p.assets += v,
+            (_, "liability") => p.owed -= v,
+            _ => p.lent += v,
+        }
+    }
+    let mut sa = 0;
+    for r in rows(c, "SELECT v.currency, SUM(v.amount_minor) AS a FROM v_entries v JOIN accounts a ON a.id=v.owner_id AND a.type='savings' WHERE v.owner_type='account' AND v.date<=?1 GROUP BY v.currency", &[&date])? {
+        sa += exchange(c, r.i("a")?, &r.s("currency")?, rep, date)?;
+    }
+    Ok((p, sa))
+}
+
+fn range(a: &Value) -> R<(String, String)> {
+    Ok((a.date("from")?, a.date("to")?))
+}
+
+/// Actual spending against each budget. `month` and `year` are the current periods.
+pub fn budgets(c: &Connection, month: &Value, year: &Value) -> R<Vec<Value>> {
+    let (m, y) = (range(month)?, range(year)?);
+    let mut v = rows(c, "SELECT b.*, k.name AS category FROM budgets b JOIN categories k ON k.id=b.category_id WHERE b.deleted_at IS NULL ORDER BY b.period DESC, b.id", &[])?;
+    for b in &mut v {
+        let (f, t) = if b["period"] == "monthly" { &m } else { &y };
+        let fl = flows(c, f, t, &b.s("currency")?)?;
+        let spent = fl.get(&("expense".into(), b.i("category_id")?)).copied().unwrap_or(0);
+        b["spent_minor"] = json!(spent);
+        b["pct"] = json!(spent * 100 / b.i("amount_minor")?);
+        b["from"] = json!(f);
+        b["to"] = json!(t);
+    }
+    Ok(v)
+}
+
+fn trend(c: &Connection, periods: &[Value], rep: &str) -> R<Vec<Value>> {
+    let t = today();
+    let mut out = vec![];
+    for p in periods {
+        let (f, to) = range(p)?;
+        let fl = flows(c, &f, &to, rep)?;
+        let (pos, sa) = position(c, &to.clone().min(t.clone()), rep)?;
+        let (i, x) = (total(&fl, "income"), total(&fl, "expense"));
+        out.push(json!({"key": p["key"], "from": f, "to": to, "income": i, "expense": x, "net": i - x, "savings": pos.savings + sa, "debts": pos.owed, "net_worth": pos.net()}));
+    }
+    Ok(out)
+}
+
+/// arguments: months (12 periods, oldest first), month, year
+pub fn dashboard(c: &Connection, a: &Value) -> R<Value> {
+    let rep = reporting(c);
+    let t = today();
+    let (mf, mt) = range(&a["month"])?;
+    let fl = flows(c, &mf, &mt, &rep)?;
+    let (pos, sa) = position(c, &t, &rep)?;
+    let (inc, exp) = (total(&fl, "income"), total(&fl, "expense"));
+    let mut fin = pos.json(sa);
+    fin["income"] = json!(inc);
+    fin["expense"] = json!(exp);
+    fin["net"] = json!(inc - exp);
+    let in30 = add_days(&t, 30)?;
+    let hb = life::habits(c)?;
+    let goals: Vec<Value> = life::goals(c)?.as_array().unwrap().iter().filter(|g| g["achieved_at"].is_null()).cloned().collect();
+    Ok(json!({
+        "currency": rep, "finance": fin,
+        "accounts": accounts(c)?.as_array().unwrap().iter().filter(|x| !x.b("archived")).collect::<Vec<_>>(),
+        "trend": trend(c, a["months"].as_array().unwrap_or(&vec![]), &rep)?,
+        "budgets": budgets(c, &a["month"], &a["year"])?,
+        "tasks": rows(c, "SELECT * FROM tasks WHERE deleted_at IS NULL AND completed_at IS NULL AND due_date<=?1 ORDER BY due_date, priority DESC", &[&t])?,
+        "tasks_done": scalar(c, "SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND substr(completed_at,1,10)=?1", &[&t])?,
+        "appointments": life::calendar(c, &t, &add_days(&t, 14)?)?.into_iter().filter(|x| x["source"] == "calendar_events").take(6).collect::<Vec<_>>(),
+        "goals": goals, "habits": hb,
+        "payments": life::payments(c, &add_days(&t, -365)?, &in30)?,
+        "documents": rows(c, "SELECT id,title,type,expiry_date FROM documents WHERE deleted_at IS NULL AND expiry_date<=?1 ORDER BY expiry_date LIMIT 6", &[&add_days(&t, 90)?])?,
+        "reminders": rows(c, "SELECT * FROM notifications WHERE read_at IS NULL ORDER BY id DESC LIMIT 6", &[])?,
+        "activity": rows(c, "SELECT * FROM audit_logs WHERE entity NOT IN('session','settings') ORDER BY id DESC LIMIT 8", &[])?,
+    }))
+}
+
+/// arguments: from, to, months (periods inside the range), month, year
+pub fn report(c: &Connection, a: &Value) -> R<Value> {
+    let rep = reporting(c);
+    let (f, t) = range(a)?;
+    let fl = flows(c, &f, &t, &rep)?;
+    let names: BTreeMap<i64, String> = rows(c, "SELECT id,name FROM categories", &[])?.iter().map(|r| Ok((r.i("id")?, r.s("name")?))).collect::<R<_>>()?;
+    let mut cats: Vec<Value> = fl.iter().map(|((k, id), v)| json!({"kind": k, "category_id": id, "category": names.get(id), "amount": v})).collect();
+    cats.sort_by_key(|x| -x["amount"].as_i64().unwrap());
+    let (pos, sa) = position(c, &t.clone().min(today()), &rep)?;
+    let (i, x) = (total(&fl, "income"), total(&fl, "expense"));
+    let sum_kind = |sql: &str| -> R<i64> {
+        let mut s = 0;
+        for r in rows(c, sql, &[&f, &t])? { s += exchange(c, r.i("a")?, &book(c), &rep, &r.s("date")?)?; }
+        Ok(s)
+    };
+    Ok(json!({
+        "currency": rep, "from": f, "to": t, "income": i, "expense": x, "net": i - x, "categories": cats, "position": pos.json(sa),
+        "transfers": sum_kind("SELECT date, SUM(base_minor) AS a FROM v_entries WHERE kind='transfer' AND owner_type='account' AND base_minor>0 AND date BETWEEN ?1 AND ?2 GROUP BY date")?,
+        "saved": sum_kind("SELECT date, SUM(base_minor) AS a FROM v_entries WHERE owner_type='savings' AND date BETWEEN ?1 AND ?2 GROUP BY date")?,
+        "repaid": sum_kind("SELECT date, SUM(base_minor) AS a FROM v_entries WHERE kind='debt_payment' AND owner_type='debt' AND class='liability' AND date BETWEEN ?1 AND ?2 GROUP BY date")?,
+        "revaluation": sum_kind("SELECT date, SUM(base_minor) AS a FROM v_entries WHERE kind='valuation' AND owner_type='asset' AND date BETWEEN ?1 AND ?2 GROUP BY date")?,
+        "trend": trend(c, a["months"].as_array().unwrap_or(&vec![]), &rep)?,
+        "accounts": accounts(c)?, "budgets": budgets(c, &a["month"], &a["year"])?,
+    }))
+}
+
+/// Excel workbook of a report. `labels` maps English text to the interface language.
+pub fn xlsx(c: &Connection, a: &Value) -> R<Vec<u8>> {
+    let l = |s: &str| a["labels"][s].as_str().unwrap_or(s).to_string();
+    let rtl = a.b("rtl");
+    let r = report(c, a)?;
+    let rep = r.s("currency")?;
+    let dec = decimals(c, &rep)?;
+    let x = |e: XlsxError| ed("FILE", e);
+    let mut wb = Workbook::new();
+    let head = Format::new().set_bold().set_font_color(Color::White).set_background_color(Color::RGB(0x20394D)).set_align(FormatAlign::Center);
+    let title = Format::new().set_bold().set_font_size(16).set_font_color(Color::RGB(0x101B30));
+    let bold = Format::new().set_bold();
+    let num = |d: u32| Format::new().set_num_format(if d == 0 { "#,##0;[Red]-#,##0".to_string() } else { let z = "0".repeat(d as usize); format!("#,##0.{z};[Red]-#,##0.{z}") });
+    let sheet = |name: &str, heads: &[String], widths: &[f64]| -> R<Worksheet> {
+        let mut s = Worksheet::new();
+        let n: String = name.chars().filter(|c| !"[]:*?/\\".contains(*c)).take(31).collect();
+        s.set_name(&n).map_err(x)?;
+        s.set_right_to_left(rtl);
+        for (i, h) in heads.iter().enumerate() { s.write_with_format(0, i as u16, h, &head).map_err(x)?; }
+        for (i, w) in widths.iter().enumerate() { s.set_column_width(i as u16, *w).map_err(x)?; }
+        if !heads.is_empty() { s.set_freeze_panes(1, 0).map_err(x)?; }
+        Ok(s)
+    };
+    let mut s = sheet(&l("Summary"), &[], &[34.0, 20.0, 10.0])?;
+    s.write_with_format(0, 0, l("Financial report"), &title).map_err(x)?;
+    s.write(1, 0, format!("{} – {}", a.os("from_label").unwrap_or(r.s("from")?), a.os("to_label").unwrap_or(r.s("to")?))).map_err(x)?;
+    let p = &r["position"];
+    let lines = [("Total income", &r["income"]), ("Total expenses", &r["expense"]), ("Net cash flow", &r["net"]), ("Transfers between accounts", &r["transfers"]), ("Moved to savings", &r["saved"]),
+        ("Debt repaid", &r["repaid"]), ("Asset valuation changes", &r["revaluation"]), ("Account balances", &p["accounts"]), ("Total savings", &p["savings"]), ("Outstanding debts", &p["debts"]), ("Total assets", &p["total_assets"]), ("Net worth", &p["net_worth"])];
+    for (i, (k, v)) in lines.iter().enumerate() {
+        let row = i as u32 + 3;
+        s.write_with_format(row, 0, l(k), &bold).map_err(x)?;
+        s.write_with_format(row, 1, money::to_decimal(v.as_i64().unwrap_or(0), dec), &num(dec)).map_err(x)?;
+        s.write(row, 2, &rep).map_err(x)?;
+    }
+    wb.push_worksheet(s);
+
+    let mut s = sheet(&l("By category"), &[l("Type"), l("Category"), l("Amount"), l("Currency")], &[14.0, 28.0, 18.0, 10.0])?;
+    for (i, k) in r["categories"].as_array().unwrap().iter().enumerate() {
+        let n = i as u32 + 1;
+        s.write(n, 0, l(if k["kind"] == "income" { "Income" } else { "Expense" })).map_err(x)?;
+        s.write(n, 1, l(&k.os("category").unwrap_or_default())).map_err(x)?;
+        s.write_with_format(n, 2, money::to_decimal(k["amount"].as_i64().unwrap(), dec), &num(dec)).map_err(x)?;
+        s.write(n, 3, &rep).map_err(x)?;
+    }
+    wb.push_worksheet(s);
+
+    let mut s = sheet(&l("Transactions"), &[l("Date"), l("Type"), l("Description"), l("Category"), l("Account"), l("Amount"), l("Currency"), l("Payee"), l("Notes")], &[12.0, 16.0, 30.0, 22.0, 22.0, 16.0, 10.0, 20.0, 30.0])?;
+    let tx = list_tx(c, &json!({"from": r["from"], "to": r["to"], "limit": 100000}))?;
+    for (i, t) in tx.as_array().unwrap().iter().enumerate() {
+        let n = i as u32 + 1;
+        let d = decimals(c, &t.s("currency")?)?;
+        let k = t.s("kind")?;
+        for (col, v) in [(0, t.s("date")?), (1, l(&format!("tx:{k}"))), (2, t.os("description").unwrap_or_default()), (3, l(&t.os("category_name").unwrap_or_default())), (4, t.os("account_name").unwrap_or_default()), (6, t.s("currency")?), (7, t.os("payee").unwrap_or_default()), (8, t.os("notes").unwrap_or_default())] {
+            s.write(n, col, v).map_err(x)?;
+        }
+        s.write_with_format(n, 5, money::to_decimal(t.i("amount_minor")?, d), &num(d)).map_err(x)?;
+    }
+    wb.push_worksheet(s);
+
+    let mut s = sheet(&l("Accounts"), &[l("Account"), l("Balance"), l("Currency"), format!("{} ({rep})", l("Value"))], &[28.0, 18.0, 10.0, 20.0])?;
+    for (i, k) in r["accounts"].as_array().unwrap().iter().enumerate() {
+        let n = i as u32 + 1;
+        let d = decimals(c, &k.s("currency")?)?;
+        s.write(n, 0, k.s("name")?).map_err(x)?;
+        s.write_with_format(n, 1, money::to_decimal(k.i("balance_minor")?, d), &num(d)).map_err(x)?;
+        s.write(n, 2, k.s("currency")?).map_err(x)?;
+        if let Some(v) = k.oi("report_minor") { s.write_with_format(n, 3, money::to_decimal(v, dec), &num(dec)).map_err(x)?; }
+    }
+    wb.push_worksheet(s);
+    wb.save_to_buffer().map_err(x)
+}

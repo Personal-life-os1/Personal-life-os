@@ -1,0 +1,344 @@
+import { ArrowLeftRight, FileSpreadsheet, HandCoins, MoreHorizontal, Paperclip, Pencil, Plus, Printer, RefreshCw, Repeat, SkipForward, Trash2, TrendingUp } from 'lucide-react'
+import { useState } from 'react'
+import { DataTable, Attachments, PageHead, SearchBox, Stat, TrendChart, type Col } from '../components/data'
+import { catName, freqs } from '../components/forms'
+import { Badge, Button, Card, DateInput, Empty, IconButton, Menu, Modal, Money, Progress, Select, Tabs, cn } from '../components/ui'
+import { browserDownload, call, isTauri, pickSave, printPage, type Row } from '../lib/api'
+import { addDays, addMonths, diffDays, fmtDate, lastMonths, monthOf, monthsIn, monthTitle, today, yearOf } from '../lib/dates'
+import { digits, num, plain, rateText } from '../lib/format'
+import { errText, labels, t } from '../lib/i18n'
+import { isRtl } from '../lib/prefs'
+import { useApp, useData } from '../lib/store'
+
+export const periods = () => ({ month: monthOf(today()), year: yearOf(today()) })
+const inflow = (r: Row) => (r.kind === 'income' ? 1 : r.kind === 'expense' ? -1 : 0)
+const sysText = (s: string) => t(s)
+
+/** Turn a stored record into editable form values. */
+export function txForm(r: Row): Row {
+  const c = r.currency
+  if (r.kind === 'transfer') return { ...r, account_id: r.from_account_id, amount: plain(r.from_minor, c), fee: r.fee_minor ? plain(r.fee_minor, c) : '', to_amount: r.from_minor === r.to_minor ? '' : plain(r.to_minor, r.to_currency ?? c) }
+  return { ...r, amount: plain(r.amount_minor, c), account_amount: '' }
+}
+
+export function TxTable({ rows, empty, compactView }: { rows?: Row[]; empty: string; compactView?: boolean }) {
+  const { ref, openForm, remove, focus } = useApp()
+  const [files, setFiles] = useState<Row | null>(null)
+  const [detail, setDetail] = useState<Row | null>(null)
+  const curOf = (id: number) => ref.accounts.find((a) => a.id === id)?.currency
+  const edit = (r: Row) => {
+    const f = txForm({ ...r, to_currency: curOf(r.to_account_id) })
+    const ac = curOf(r.account_id)
+    if (r.kind !== 'transfer' && ac && ac !== r.currency) f.account_amount = plain(Math.abs(r.account_minor), ac)
+    openForm(r.kind, f)
+  }
+  const cols: Col[] = [
+    { key: 'date', label: t('Date'), render: (r) => <span className="whitespace-nowrap">{fmtDate(r.date)}</span> },
+    { key: 'description', label: t('Description'), render: (r) => <span className={cn(focus === r.id && 'font-semibold text-goldink')} dir="auto">{r.description || r.payee || (r.category_name ? sysText(r.category_name) : t('tx:' + r.kind))}{r.payee && r.description ? <small className="ms-2 text-soft">{r.payee}</small> : null}</span> },
+    { key: 'kind', label: t('Type'), sort: (r) => t('tx:' + r.kind), render: (r) => <Badge tone={r.kind === 'income' ? 'good' : r.kind === 'expense' ? 'bad' : 'plain'}>{t('tx:' + r.kind)}</Badge> },
+    { key: 'category_name', label: t('Category'), hide: compactView, render: (r) => (r.category_name && r.kind !== 'transfer' ? sysText(r.category_name) : '') },
+    { key: 'account_name', label: t('Account'), render: (r) => (r.kind === 'transfer' ? `${r.account_name} ${isRtl() ? '←' : '→'} ${r.to_name}` : r.account_name) },
+    { key: 'amount_minor', label: t('Amount'), end: true, render: (r) => <Money v={r.amount_minor * (inflow(r) || 1)} cur={r.currency} sign={!!inflow(r)} className="font-semibold" /> },
+  ]
+  return (
+    <>
+      <DataTable rows={rows} cols={cols} onRow={setDetail} empty={<Empty text={empty} />} actions={compactView ? undefined : (r) => (
+        <>
+          {r.files > 0 && <IconButton icon={Paperclip} label={t('Files')} onClick={() => setFiles(r)} />}
+          <Menu trigger={<IconButton icon={MoreHorizontal} label={t('Actions')} />} items={[
+            { label: t('Edit'), icon: Pencil, hidden: !['income', 'expense', 'transfer'].includes(r.kind), run: () => edit(r) },
+            { label: t('Receipts and files'), icon: Paperclip, run: () => setFiles(r) },
+            { label: t('Delete'), icon: Trash2, danger: true, hidden: ['debt', 'asset_purchase', 'asset_sale'].includes(r.kind) || (r.kind === 'opening' && r.ref_type !== 'account'), run: () => remove('transactions', r.id, r.description || t('tx:' + r.kind)) },
+          ]} />
+        </>
+      )} />
+      {files && <Attachments type="transaction" id={files.id} title={files.description || t('tx:' + files.kind)} onClose={() => setFiles(null)} />}
+      {detail && <TxDetail r={detail} onClose={() => setDetail(null)} />}
+    </>
+  )
+}
+function TxDetail({ r, onClose }: { r: Row; onClose: () => void }) {
+  const { ref } = useApp()
+  const { data } = useData<Row[]>('tx.entries', { id: r.id })
+  return (
+    <Modal open onClose={onClose} title={r.description || t('tx:' + r.kind)}>
+      <dl className="mb-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
+        <dt className="text-soft">{t('Date')}</dt><dd>{fmtDate(r.date)}</dd>
+        <dt className="text-soft">{t('Amount')}</dt><dd><Money v={r.amount_minor} cur={r.currency} /></dd>
+        {r.payee && <><dt className="text-soft">{t('Payee')}</dt><dd>{r.payee}</dd></>}
+        {r.notes && <><dt className="text-soft">{t('Notes')}</dt><dd className="whitespace-pre-wrap">{r.notes}</dd></>}
+        {r.currency !== ref.book && r.rate_e12 && <><dt className="text-soft">{t('Exchange rate')}</dt><dd className="num text-start">1 {r.currency} = {rateText(r.rate_e12)} {ref.book}</dd></>}
+      </dl>
+      <h3 className="mb-1 font-display font-semibold">{t('Ledger entries')}</h3>
+      <DataTable rows={data} empty={null} cols={[
+        { key: 'name', label: t('Ledger account'), render: (e) => sysText(e.name ?? '') },
+        { key: 'debit', label: t('Debit'), end: true, render: (e) => (e.amount_minor > 0 ? <Money v={e.amount_minor} cur={e.currency} /> : '') },
+        { key: 'credit', label: t('Credit'), end: true, render: (e) => (e.amount_minor < 0 ? <Money v={-e.amount_minor} cur={e.currency} /> : '') },
+      ]} />
+    </Modal>
+  )
+}
+
+function useTx(extra: Row) {
+  const [q, setQ] = useState('')
+  const [from, setFrom] = useState(''), [to, setTo] = useState('')
+  const [account, setAccount] = useState(''), [category, setCategory] = useState('')
+  const { data } = useData<Row[]>('tx.list', { q, from, to, account_id: account, category_id: category, ...extra })
+  const { ref } = useApp()
+  const bar = (
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      <SearchBox value={q} onChange={setQ} />
+      <div className="w-44"><DateInput label={t('From')} value={from} onChange={setFrom} clearable /></div><span className="text-soft">–</span><div className="w-44"><DateInput label={t('To')} value={to} onChange={setTo} clearable /></div>
+      <div className="w-48"><Select label={t('Account')} value={account} onChange={setAccount} placeholder={t('All accounts')} options={[{ value: '', label: t('All accounts') }, ...ref.accounts.map((a) => ({ value: String(a.id), label: a.name }))]} /></div>
+      {!extra.kinds?.includes('transfer') && <div className="w-48"><Select label={t('Category')} value={category} onChange={setCategory} placeholder={t('All categories')} options={[{ value: '', label: t('All categories') }, ...ref.categories.map((c) => ({ value: String(c.id), label: catName(c) }))]} /></div>}
+    </div>
+  )
+  return { data, bar, filtered: !!(q || from || to || account || category) }
+}
+
+export function FinanceCenter() {
+  const { ref, go, openForm } = useApp()
+  const m = monthOf(today())
+  const { data: r, error } = useData('report', { from: m.from, to: m.to, months: [], ...periods() })
+  const { data, bar, filtered } = useTx({})
+  const { data: v } = useData('verify')
+  const links = [['income', t('nav:income')], ['accounts', t('nav:accounts')], ['transfers', t('nav:transfers')], ['debts', t('nav:debts')], ['savings', t('nav:savings')], ['currency', t('nav:currency')]]
+  return (
+    <>
+      <PageHead title={t('nav:finance')}><Button onClick={() => openForm('income')}><Plus size={16} />{t('Income')}</Button><Button onClick={() => openForm('expense')}><Plus size={16} />{t('Expense')}</Button><Button onClick={() => openForm('transfer')}><ArrowLeftRight size={16} />{t('Transfer')}</Button></PageHead>
+      {error && <RateProblem error={error} />}
+      {r && <div className="mb-5 grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <Stat label={t('Net worth')}><Money v={r.position.net_worth} cur={r.currency} /></Stat><Stat label={t('Account balances')}><Money v={r.position.accounts} cur={r.currency} /></Stat>
+        <Stat label={t('Net cash flow, {m}', { m: monthTitle(today()) })}><Money v={r.net} cur={r.currency} sign /></Stat><Stat label={t('Outstanding debts')}><Money v={r.position.debts} cur={r.currency} /></Stat>
+      </div>}
+      <div className="mb-5 flex flex-wrap gap-2">{links.map(([p, l]) => <Button key={p} size="sm" onClick={() => go(p)}>{l}</Button>)}</div>
+      <Card title={t('All transactions')} action={v && <Badge tone={v.ok ? 'good' : 'bad'}>{v.ok ? t('Books balance') : t('Books do not balance')}</Badge>}>
+        {bar}<TxTable rows={data} empty={filtered ? t('Nothing matches these filters.') : ref.accounts.length ? t('No transactions yet.') : t('Start by adding an account or wallet.')} />
+      </Card>
+    </>
+  )
+}
+export function RateProblem({ error }: { error: any }) {
+  const { openForm } = useApp()
+  return <Card className="mb-5 border-warn/50"><div className="flex flex-wrap items-center justify-between gap-3"><p>{errText(error)}</p>{error.code === 'NO_RATE' && <Button v="primary" onClick={() => openForm('rate', { currency: error.detail })}>{t('Add exchange rate')}</Button>}</div></Card>
+}
+
+export function IncomeExpenses() {
+  const { ref, openForm, remove } = useApp()
+  const [tab, setTab] = useState('all')
+  const { data, bar, filtered } = useTx({ kinds: tab === 'all' ? ['income', 'expense', 'debt_payment'] : [tab] })
+  const cats = ref.categories
+  return (
+    <>
+      <PageHead title={t('nav:income')}><Button onClick={() => openForm('income')}><Plus size={16} />{t('New income')}</Button><Button v="primary" onClick={() => openForm('expense')}><Plus size={16} />{t('New expense')}</Button></PageHead>
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} items={[{ value: 'all', label: t('All') }, { value: 'income', label: t('Income') }, { value: 'expense', label: t('Expenses') }, { value: 'categories', label: t('Categories') }]} /></div>
+      {tab === 'categories' ? (
+        <div className="grid gap-5 lg:grid-cols-2">{['income', 'expense'].map((k) => (
+          <Card key={k} title={t('kind:' + k)} action={<Button size="sm" onClick={() => openForm('category', { kind: k })}><Plus size={14} />{t('New category')}</Button>}>
+            <ul>{cats.filter((c) => c.kind === k).map((c) => (
+              <li key={c.id} className="flex items-center justify-between border-b py-1 last:border-0">{catName(c)}<span>{!c.system_key && <IconButton icon={Pencil} label={t('Edit')} onClick={() => openForm('category', c)} />}<IconButton icon={Trash2} label={t('Delete')} onClick={() => remove('categories', c.id, catName(c))} /></span></li>
+            ))}</ul>
+          </Card>
+        ))}</div>
+      ) : <Card>{bar}<TxTable rows={data} empty={filtered ? t('Nothing matches these filters.') : t('No records yet. Add your first income or expense.')} /></Card>}
+    </>
+  )
+}
+
+export function Accounts() {
+  const { ref, openForm, remove, focus } = useApp()
+  const [open, setOpen] = useState<Row | null>(null)
+  const { data } = useData<Row[]>(open ? 'tx.list' : null, { account_id: open?.id })
+  const live = ref.accounts.filter((a) => !a.archived), total = live.reduce((s, a) => s + (a.report_minor ?? 0), 0)
+  return (
+    <>
+      <PageHead title={t('nav:accounts')}><Button onClick={() => openForm('transfer')}><ArrowLeftRight size={16} />{t('New transfer')}</Button><Button v="primary" onClick={() => openForm('account')}><Plus size={16} />{t('New account or wallet')}</Button></PageHead>
+      {!!live.length && <div className="mb-5 max-w-sm"><Stat label={t('Total balance')}><Money v={total} cur={ref.reporting} /></Stat></div>}
+      <Card><DataTable rows={ref.accounts} onRow={setOpen} empty={<Empty text={t('Start by adding an account or wallet.')} action={t('New account or wallet')} onAction={() => openForm('account')} />} cols={[
+        { key: 'name', label: t('Name'), render: (a) => <span className={cn('font-medium', focus === a.id && 'text-goldink')}>{a.name} {!!a.archived && <Badge>{t('Archived')}</Badge>}</span> }, { key: 'type', label: t('Type'), render: (a) => t('acc:' + a.type) }, { key: 'institution', label: t('Bank or provider') },
+        { key: 'balance_minor', label: t('Balance'), end: true, render: (a) => <Money v={a.balance_minor} cur={a.currency} className={cn('font-semibold', a.balance_minor < 0 && 'text-bad')} /> },
+        { key: 'report_minor', label: t('Value in {c}', { c: ref.reporting }), end: true, hide: ref.accounts.every((a) => a.currency === ref.reporting), render: (a) => (a.report_minor == null ? <Badge tone="warn">{t('Rate needed')}</Badge> : <Money v={a.report_minor} cur={ref.reporting} />) },
+      ]} actions={(a) => <Menu trigger={<IconButton icon={MoreHorizontal} label={t('Actions')} />} items={[{ label: t('Edit'), icon: Pencil, run: () => openForm('account', a) }, { label: t('Delete'), icon: Trash2, danger: true, run: () => remove('accounts', a.id, a.name) }]} />} /></Card>
+      {open && <Modal open wide onClose={() => setOpen(null)} title={open.name}><TxTable rows={data} compactView empty={t('No transactions yet.')} /></Modal>}
+    </>
+  )
+}
+
+export function Transfers() {
+  const { openForm } = useApp()
+  const { data, bar } = useTx({ kinds: ['transfer'] })
+  return <><PageHead title={t('nav:transfers')}><Button v="primary" onClick={() => openForm('transfer')}><Plus size={16} />{t('New transfer')}</Button></PageHead><Card>{bar}<TxTable rows={data} empty={t('No transfers here. Moving money between your own accounts never counts as an expense.')} /></Card></>
+}
+
+export function Debts() {
+  const { openForm, remove, focus } = useApp()
+  const { data } = useData<Row[]>('debts')
+  const [tab, setTab] = useState('owe')
+  const [open, setOpen] = useState<number | null>(null)
+  const list = data?.filter((d) => d.direction === tab)
+  const d = data?.find((x) => x.id === open)
+  const { data: pays } = useData<Row[]>(d ? 'tx.list' : null, { ref_type: 'debt', ref_id: d?.id })
+  return (
+    <>
+      <PageHead title={t('nav:debts')}><Button onClick={() => openForm('payment', { debts: data })}><HandCoins size={16} />{t('Record a repayment')}</Button><Button v="primary" onClick={() => openForm('debt', { direction: tab })}><Plus size={16} />{t('New debt or loan')}</Button></PageHead>
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} items={[{ value: 'owe', label: t('dir:owe') }, { value: 'lent', label: t('dir:lent') }]} /></div>
+      {list && !list.length && <Card><Empty text={tab === 'owe' ? t('You have no recorded debts.') : t('You have not recorded any money lent.')} /></Card>}
+      <div className="grid gap-4 xl:grid-cols-2">{list?.map((x) => {
+        const late = x.next_due && x.next_due < today()
+        return (
+          <Card key={x.id} className={cn(focus === x.id && 'border-gold')} title={x.counterparty} action={<span className="flex items-center gap-1">{x.outstanding_minor === 0 ? <Badge tone="good">{t('Settled')}</Badge> : late ? <Badge tone="bad">{t('Overdue')}</Badge> : null}
+            <Menu trigger={<IconButton icon={MoreHorizontal} label={t('Actions')} />} items={[{ label: t('Record a repayment'), icon: HandCoins, hidden: !x.outstanding_minor, run: () => openForm('payment', { debts: data, debt_id: x.id, principal: x.next_minor ? plain(x.next_minor, x.currency) : '' }) }, { label: t('Edit'), icon: Pencil, run: () => openForm('debt', x) }, { label: t('Delete'), icon: Trash2, danger: true, run: () => remove('debts', x.id, x.counterparty, t('Its ledger postings and repayments are removed too, so account balances will change. You can restore it from Recently deleted.')) }]} /></span>}>
+            <div className="mb-3 flex items-end justify-between gap-4"><div><p className="text-sm text-soft">{t('Outstanding')}</p><p className="text-2xl font-semibold"><Money v={x.outstanding_minor} cur={x.currency} /></p></div>
+              {x.next_due && <p className={cn('text-end text-sm', late ? 'text-bad' : 'text-soft')}>{t('Next payment')}<br /><Money v={x.next_minor} cur={x.currency} className="font-medium" /> | {fmtDate(x.next_due)}</p>}</div>
+            <Progress label={t('Repaid')} pct={(x.paid_minor / x.principal_minor) * 100} />
+            <div className="mt-2 flex justify-between text-sm text-soft"><span>{t('{p}% repaid of', { p: Math.floor((x.paid_minor / x.principal_minor) * 100) })} <Money v={x.principal_minor} cur={x.currency} /></span><button className="font-medium text-ink underline-offset-4 hover:underline" onClick={() => setOpen(x.id)}>{t('Schedule and history')}</button></div>
+          </Card>
+        )
+      })}</div>
+      {d && <Modal open wide onClose={() => setOpen(null)} title={d.counterparty}>
+        {!!d.installments.length && <><h3 className="mb-1 font-display font-semibold">{t('Installments')}</h3><DataTable rows={d.installments} empty={null} cols={[
+          { key: 'seq', label: '#', render: (i) => digits(i.seq) }, { key: 'due_date', label: t('Due date'), render: (i) => fmtDate(i.due_date) }, { key: 'amount_minor', label: t('Amount'), end: true, render: (i) => <Money v={i.amount_minor} cur={d.currency} /> }, { key: 'paid_minor', label: t('Paid'), end: true, render: (i) => <Money v={i.paid_minor} cur={d.currency} /> },
+          { key: 'status', label: t('Status'), render: (i) => <Badge tone={i.status === 'paid' ? 'good' : i.status === 'overdue' ? 'bad' : i.status === 'partial' ? 'warn' : 'plain'}>{t('st:' + i.status)}</Badge> }]} /></>}
+        <h3 className="mb-1 mt-5 font-display font-semibold">{t('History')}</h3><TxTable rows={pays} compactView empty={t('No transactions yet.')} />
+        {d.interest_minor > 0 && <p className="mt-3 text-soft">{t('Interest so far')}: <Money v={d.interest_minor} cur={d.currency} /></p>}
+      </Modal>}
+    </>
+  )
+}
+
+export function SavingsBudget() {
+  const { openForm, remove, focus } = useApp()
+  const [tab, setTab] = useState('savings')
+  const { data: sv } = useData<Row[]>('savings')
+  const { data: bu, error } = useData<Row[]>('budgets', periods())
+  return (
+    <>
+      <PageHead title={t('nav:savings')}>{tab === 'savings' ? <Button v="primary" onClick={() => openForm('savings')}><Plus size={16} />{t('New savings goal')}</Button> : <Button v="primary" onClick={() => openForm('budget')}><Plus size={16} />{t('New budget')}</Button>}</PageHead>
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} items={[{ value: 'savings', label: t('Savings goals') }, { value: 'budgets', label: t('Budgets') }]} /></div>
+      {tab === 'savings' ? (sv && !sv.length ? <Card><Empty text={t('Set a target and move money toward it. Savings are never counted as spending.')} action={t('New savings goal')} onAction={() => openForm('savings')} /></Card> :
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{sv?.map((g) => {
+          const pct = (g.saved_minor / g.target_minor) * 100, left = g.target_date ? diffDays(today(), g.target_date) : null
+          return <Card key={g.id} className={cn(focus === g.id && 'border-gold')} title={g.name} action={<Menu trigger={<IconButton icon={MoreHorizontal} label={t('Actions')} />} items={[{ label: t('Edit'), icon: Pencil, run: () => openForm('savings', { ...g, target: plain(g.target_minor, g.currency) }) }, { label: t('Delete'), icon: Trash2, danger: true, run: () => remove('savings_goals', g.id, g.name, t('The money returns to the accounts it came from. You can restore it from Recently deleted.')) }]} />}>
+            <p className="text-2xl font-semibold"><Money v={g.saved_minor} cur={g.currency} /></p><p className="mb-3 text-sm text-soft">{t('of')} <Money v={g.target_minor} cur={g.currency} /></p>
+            <Progress label={g.name} pct={pct} /><div className="mb-4 mt-1.5 flex justify-between text-sm text-soft"><span>{num(Math.floor(pct))}%</span>{left != null && <span>{left < 0 ? t('Target date passed') : t('{n} days left', { n: left })}</span>}</div>
+            <div className="flex gap-2"><Button size="sm" onClick={() => openForm('savings_move', { goal_id: g.id, name: g.name, currency: g.currency, direction: 'deposit' })}>{t('Add money')}</Button><Button size="sm" disabled={g.saved_minor <= 0} onClick={() => openForm('savings_move', { goal_id: g.id, name: g.name, currency: g.currency, direction: 'withdraw' })}>{t('Withdraw')}</Button></div>
+          </Card>
+        })}</div>) : error ? <RateProblem error={error} /> : (
+        <Card>{bu && !bu.length ? <Empty text={t('Set a monthly or annual limit for a spending category.')} action={t('New budget')} onAction={() => openForm('budget')} /> : <ul className="divide-y">{bu?.map((b) => <li key={b.id} className="flex items-center gap-5 py-3"><div className="min-w-0 flex-1"><BudgetRow b={b} /></div><Menu trigger={<IconButton icon={MoreHorizontal} label={t('Actions')} />} items={[{ label: t('Edit'), icon: Pencil, run: () => openForm('budget', { ...b, amount: plain(b.amount_minor, b.currency) }) }, { label: t('Delete'), icon: Trash2, danger: true, run: () => remove('budgets', b.id, sysText(b.category)) }]} /></li>)}</ul>}</Card>
+      )}
+    </>
+  )
+}
+export function BudgetRow({ b }: { b: Row }) {
+  const over = b.spent_minor > b.amount_minor
+  return <div><div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-4"><span className="font-medium">{sysText(b.category)} <small className="font-normal text-soft">{t('period:' + b.period)}</small></span><span className="text-sm"><Money v={b.spent_minor} cur={b.currency} className={cn('font-semibold', over && 'text-bad')} /> <span className="text-soft">{t('of')} <Money v={b.amount_minor} cur={b.currency} /></span></span></div>
+    <Progress label={sysText(b.category)} pct={b.pct} over={over} /><p className={cn('mt-1 text-sm', over ? 'text-bad' : 'text-soft')}>{over ? t('Over by') : t('Remaining')} <Money v={Math.abs(b.amount_minor - b.spent_minor)} cur={b.currency} /> | {digits(b.pct)}%</p></div>
+}
+
+export function MultiCurrency() {
+  const { ref, openForm, run, go, toast } = useApp()
+  const { data: rates } = useData<Row[]>('rates.list')
+  const { data: set } = useData('settings')
+  const [amt, setAmt] = useState('1'), [a, setA] = useState(''), [b, setB] = useState('')
+  const [res, setRes] = useState<any>(null)
+  const act = ref.currencies.filter((c) => c.active), o = act.map((c) => ({ value: c.code, label: c.code }))
+  const conv = async () => { try { setRes(await call('convert', { amount: amt, from: a || ref.book, to: b || ref.reporting })) } catch (x) { setRes({ err: errText(x) }) } }
+  const totals = act.map((c) => ({ ...c, total: ref.accounts.filter((x) => x.currency === c.code).reduce((s, x) => s + x.balance_minor, 0), n: ref.accounts.filter((x) => x.currency === c.code).length }))
+  return (
+    <>
+      <PageHead title={t('nav:currency')}>
+        {set?.online_rates === '1' ? <Button onClick={() => run('rates.update').then((r) => toast(t('{n} rates updated', { n: r.updated }))).catch(() => {})}><RefreshCw size={16} />{t('Update online')}</Button> : <Button onClick={() => go('settings')}>{t('Turn on online rates')}</Button>}
+        <Button onClick={() => openForm('currency')}><Plus size={16} />{t('New currency')}</Button><Button v="primary" onClick={() => openForm('rate')}><Plus size={16} />{t('Add exchange rate')}</Button></PageHead>
+      <div className="mb-5 grid gap-5 lg:grid-cols-2">
+        <Card title={t('Reporting currency')}><p className="mb-3 text-soft">{t('Totals and reports are shown in this currency. Every transaction keeps its original currency.')}</p><Select label={t('Reporting currency')} value={ref.reporting} onChange={(v) => run('settings.set', { reporting_currency: v }, t('Saved')).catch(() => {})} options={act.map((c) => ({ value: c.code, label: `${c.code} | ${t(c.name)}` }))} /><p className="mt-3 text-sm text-soft">{t('The ledger is kept in {c}, chosen at setup.', { c: ref.book })}</p></Card>
+        <Card title={t('Converter')}><form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void conv() }}><input aria-label={t('Amount')} dir="ltr" className="input num w-32" value={amt} onChange={(e) => setAmt(e.target.value)} /><div className="w-28"><Select label={t('From')} value={a || ref.book} onChange={setA} options={o} /></div><span aria-hidden>{isRtl() ? '←' : '→'}</span><div className="w-28"><Select label={t('To')} value={b || ref.reporting} onChange={setB} options={o} /></div><Button type="submit" v="primary">{t('Convert')}</Button></form>
+          {res && <p className="mt-4 text-2xl font-semibold">{res.err ? <span className="text-base text-bad">{res.err}</span> : <Money v={res.amount_minor} cur={res.currency} />}</p>}</Card>
+      </div>
+      <Card title={t('Currencies')} className="mb-5"><DataTable rows={[...totals, ...ref.currencies.filter((c) => !c.active)]} empty={null} onRow={(c) => openForm('currency', c)} cols={[
+        { key: 'code', label: t('Code'), render: (c) => <b className="font-semibold">{c.code}</b> }, { key: 'name', label: t('Name'), render: (c) => <>{t(c.name)} {c.code === ref.book && <Badge tone="gold">{t('Ledger')}</Badge>} {!c.active && <Badge>{t('Inactive')}</Badge>}</> },
+        { key: 'rate_e12', label: t('Rate'), render: (c) => (c.code === ref.book ? '' : c.rate_e12 ? <span className="num">1 {c.code} = {rateText(c.rate_e12)} {ref.book}</span> : <span className="text-soft">{t('Not set')}</span>) }, { key: 'rate_date', label: t('Rate date'), render: (c) => fmtDate(c.rate_date) },
+        { key: 'total', label: t('Balance'), end: true, render: (c) => (c.n ? <Money v={c.total} cur={c.code} className="font-semibold" /> : '') }]} /></Card>
+      <Card title={t('Rate history')} action={rates?.some((r) => r.source === 'online') && <a className="text-sm text-soft underline" href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Rates By Exchange Rate API</a>}><DataTable rows={rates} empty={<Empty text={t('No rates saved. Add one to use another currency.')} />} cols={[{ key: 'date', label: t('Date'), render: (r) => fmtDate(r.date) }, { key: 'currency', label: t('Currency') }, { key: 'rate_e12', label: t('Rate'), render: (r) => <span className="num">1 {r.currency} = {rateText(r.rate_e12)} {ref.book}</span> }, { key: 'source', label: t('Source'), render: (r) => t('src:' + r.source) }]} actions={(r) => <IconButton icon={Trash2} label={t('Delete')} onClick={() => run('rates.delete', { id: r.id }, t('Deleted')).catch(() => {})} />} /></Card>
+    </>
+  )
+}
+
+export function Commitments() {
+  const { openForm, remove, run, focus } = useApp()
+  const { data } = useData<Row[]>('list', { entity: 'recurring_items' })
+  const { data: up } = useData<Row[]>('payments', { from: addDays(today(), -365), to: addDays(today(), 60) })
+  const { data: debts } = useData<Row[]>('debts')
+  const fl = Object.fromEntries(freqs().map((f) => [f.value, f.label]))
+  return (
+    <>
+      <PageHead title={t('nav:commitments')}><Button v="primary" onClick={() => openForm('recurring')}><Plus size={16} />{t('New commitment')}</Button></PageHead>
+      <Card title={t('Due in the next 60 days')} className="mb-5"><DataTable rows={up?.map((x, i) => ({ ...x, rid: x.id, id: i }))} empty={<Empty text={t('Nothing is due.')} />} cols={[
+        { key: 'date', label: t('Due date'), render: (r) => <span className={cn(r.date < today() && 'font-medium text-bad')}>{fmtDate(r.date)}</span> }, { key: 'title', label: t('Name') }, { key: 'kind', label: t('Type'), render: (r) => (r.source === 'debts' ? t('Debt') : t('kind:' + r.kind)) }, { key: 'amount_minor', label: t('Amount'), end: true, render: (r) => <Money v={r.amount_minor} cur={r.currency} className="font-semibold" /> }]}
+        actions={(r) => r.source === 'debts' ? <Button size="sm" onClick={() => openForm('payment', { debts, debt_id: r.rid, principal: plain(r.amount_minor, r.currency) })}>{t('Record')}</Button> : data?.find((d) => d.id === r.rid)?.next_due === r.date ? <span className="flex justify-end gap-1"><IconButton icon={SkipForward} label={t('Skip this one')} onClick={() => run('recurring.skip', { id: r.rid }, t('Skipped')).catch(() => {})} /><Button size="sm" onClick={() => run('recurring.post', { id: r.rid, date: r.date > today() ? today() : r.date }, t('Recorded')).catch(() => {})}>{t('Record')}</Button></span> : null} /></Card>
+      <Card title={t('All commitments')}><DataTable rows={data} empty={<Empty text={t('Rent, subscriptions, school fees, salary: anything that repeats.')} action={t('New commitment')} onAction={() => openForm('recurring')} />} cols={[
+        { key: 'name', label: t('Name'), render: (r) => <span className={cn('font-medium', focus === r.id && 'text-goldink')}>{r.name}</span> }, { key: 'kind', label: t('Type'), render: (r) => t('kind:' + r.kind) }, { key: 'freq', label: t('Repeats'), render: (r) => <>{fl[r.freq]}{r.interval > 1 && ` × ${digits(r.interval)}`} {!!r.auto_post && <Badge tone="gold"><Repeat size={11} />{t('Automatic')}</Badge>}</> },
+        { key: 'next_due', label: t('Next'), render: (r) => (r.end_date && r.next_due > r.end_date ? <Badge>{t('Finished')}</Badge> : fmtDate(r.next_due)) }, { key: 'amount_minor', label: t('Amount'), end: true, render: (r) => <Money v={r.amount_minor} cur={r.currency} className="font-semibold" /> }]}
+        actions={(r) => <Menu trigger={<IconButton icon={MoreHorizontal} label={t('Actions')} />} items={[{ label: t('Edit'), icon: Pencil, run: () => openForm('recurring', { ...r, amount: plain(r.amount_minor, r.currency) }) }, { label: t('Delete'), icon: Trash2, danger: true, run: () => remove('recurring_items', r.id, r.name) }]} />} /></Card>
+    </>
+  )
+}
+
+export function Assets() {
+  const { openForm, remove, focus } = useApp()
+  const [q, setQ] = useState('')
+  const [files, setFiles] = useState<Row | null>(null)
+  const { data } = useData<Row[]>('assets')
+  const list = data?.filter((a) => `${a.name} ${a.serial ?? ''} ${a.location ?? ''}`.toLowerCase().includes(q.toLowerCase()))
+  return (
+    <>
+      <PageHead title={t('nav:assets')}><SearchBox value={q} onChange={setQ} /><Button v="primary" onClick={() => openForm('asset')}><Plus size={16} />{t('New asset')}</Button></PageHead>
+      <Card><DataTable rows={list} empty={<Empty text={q ? t('Nothing matches these filters.') : t('Property, vehicles, gold, equipment: what you own counts toward net worth.')} action={q ? undefined : t('New asset')} onAction={() => openForm('asset')} />} cols={[
+        { key: 'name', label: t('Name'), render: (a) => <span className={cn('font-medium', focus === a.id && 'text-goldink')}>{a.name} {a.sold_at && <Badge>{t('Sold')}</Badge>}</span> }, { key: 'type', label: t('Type'), render: (a) => t('asset:' + a.type) }, { key: 'date', label: t('Since'), render: (a) => fmtDate(a.date) }, { key: 'location', label: t('Location') },
+        { key: 'cost_minor', label: t('Original value'), end: true, render: (a) => <Money v={a.cost_minor} cur={a.currency} /> }, { key: 'value_minor', label: t('Current value'), end: true, render: (a) => <Money v={a.value_minor} cur={a.currency} className="font-semibold" /> }, { key: 'chg', label: t('Change'), end: true, sort: (a) => a.value_minor - a.cost_minor, render: (a) => (a.sold_at ? '' : <Money v={a.value_minor - a.cost_minor} cur={a.currency} sign />) }]}
+        actions={(a) => <>{a.files > 0 && <IconButton icon={Paperclip} label={t('Files')} onClick={() => setFiles(a)} />}<Menu trigger={<IconButton icon={MoreHorizontal} label={t('Actions')} />} items={[{ label: t('Update value'), icon: TrendingUp, hidden: !!a.sold_at, run: () => openForm('revalue', { asset_id: a.id, name: a.name, currency: a.currency, value: plain(a.value_minor, a.currency) }) }, { label: t('Sell'), icon: HandCoins, hidden: !!a.sold_at, run: () => openForm('sell', { asset_id: a.id, name: a.name, currency: a.currency, value: plain(a.value_minor, a.currency) }) }, { label: t('Files'), icon: Paperclip, run: () => setFiles(a) }, { label: t('Edit'), icon: Pencil, run: () => openForm('asset', a) }, { label: t('Delete'), icon: Trash2, danger: true, run: () => remove('assets', a.id, a.name, t('Its ledger postings are removed too, so balances may change. To record a sale, use Sell instead.')) }]} /></>} />
+      </Card>
+      {files && <Attachments type="asset" id={files.id} title={files.name} onClose={() => setFiles(null)} />}
+    </>
+  )
+}
+
+export function Reports() {
+  const { toast, run } = useApp()
+  const [kind, setKind] = useState('month')
+  const [at, setAt] = useState(today())
+  const [cf, setCf] = useState(addDays(today(), -30)), [ct, setCt] = useState(today())
+  const p = kind === 'month' ? monthOf(at) : kind === 'year' ? yearOf(at) : { from: cf, to: ct < cf ? cf : ct }
+  const months = kind === 'month' ? lastMonths(p.from, 6) : monthsIn(p.from, p.to)
+  const ofp = { month: monthOf(p.to < today() ? p.to : today()), year: yearOf(p.to < today() ? p.to : today()) }
+  const args = { from: p.from, to: p.to, months, ...ofp }
+  const { data: r, error } = useData('report', args)
+  const title = kind === 'month' ? monthTitle(at) : kind === 'year' ? digits(monthTitle(p.from).split(' ').pop()!) : `${fmtDate(p.from)} – ${fmtDate(p.to)}`
+  const excel = async () => {
+    const name = `PLOS-${p.from}-${p.to}.xlsx`
+    const a = { ...args, labels: labels(), rtl: isRtl(), from_label: fmtDate(p.from), to_label: fmtDate(p.to) }
+    try {
+      if (!isTauri()) return browserDownload(name, (await call('report.xlsx', a)).data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      const path = await pickSave(name, 'xlsx')
+      if (path) await run('report.xlsx', { ...a, path }, t('Report saved'))
+    } catch (x: any) { if (x?.code) toast(errText(x), true) }
+  }
+  const L = ({ k, v, sign, strong }: { k: string; v: number; sign?: boolean; strong?: boolean }) => <div className={cn('flex justify-between gap-4 border-b py-2 last:border-0', strong && 'font-semibold')}><span className={strong ? '' : 'text-soft'}>{k}</span><Money v={v} cur={r.currency} sign={sign} /></div>
+  return (
+    <>
+      <PageHead title={t('nav:reports')}><Button onClick={() => void printPage()}><Printer size={16} />{t('Print or save as PDF')}</Button><Button v="primary" onClick={excel}><FileSpreadsheet size={16} />{t('Export to Excel')}</Button></PageHead>
+      <div className="mb-5 flex flex-wrap items-center gap-3"><Tabs value={kind} onChange={setKind} items={[{ value: 'month', label: t('Monthly') }, { value: 'year', label: t('Annual') }, { value: 'custom', label: t('Custom') }]} />
+        {kind === 'custom' ? <span className="noprint flex items-center gap-2"><span className="w-44"><DateInput label={t('From')} value={cf} onChange={setCf} /></span>–<span className="w-44"><DateInput label={t('To')} value={ct} onChange={setCt} /></span></span>
+          : <span className="noprint flex gap-1"><Button size="sm" onClick={() => setAt(addMonths(at, kind === 'month' ? -1 : -12))}>{t('Previous')}</Button><Button size="sm" onClick={() => setAt(addMonths(at, kind === 'month' ? 1 : 12))}>{t('Next')}</Button></span>}
+        <h2 className="font-display text-xl font-semibold">{title}</h2></div>
+      {error && <RateProblem error={error} />}
+      {r && <div className="grid gap-5 lg:grid-cols-2">
+        <Card title={t('Cash flow')}><L k={t('Total income')} v={r.income} /><L k={t('Total expenses')} v={r.expense} /><L k={t('Net cash flow')} v={r.net} sign strong /></Card>
+        <Card title={t('Not counted as income or expense')}><L k={t('Transfers between accounts')} v={r.transfers} /><L k={t('Moved to savings')} v={r.saved} sign /><L k={t('Debt repaid')} v={r.repaid} /><L k={t('Asset valuation changes')} v={r.revaluation} sign /></Card>
+        <TrendChart title={t('Income and expenses')} data={r.trend} kind="bar" cur={r.currency} series={[{ key: 'income', label: t('Income'), color: 1 }, { key: 'expense', label: t('Expenses'), color: 2 }]} /><TrendChart title={t('Net worth history')} data={r.trend} kind="area" cur={r.currency} series={[{ key: 'net_worth', label: t('Net worth') }]} />
+        {['expense', 'income'].map((k) => { const l = r.categories.filter((c: Row) => c.kind === k && c.amount), tot = r[k]; return <Card key={k} title={k === 'expense' ? t('Expenses by category') : t('Income by category')}>{l.length ? <ul className="space-y-3">{l.map((c: Row) => <li key={c.category_id}><div className="mb-1 flex justify-between"><span>{sysText(c.category)}</span><span><Money v={c.amount} cur={r.currency} /> <span className="text-sm text-soft">{num(tot ? Math.round((c.amount / tot) * 100) : 0)}%</span></span></div><div className="h-1.5 rounded-full bg-line"><div className={cn('h-full rounded-full', k === 'expense' ? 'bg-c2' : 'bg-c1')} style={{ width: `${Math.max(0, Math.min(100, (c.amount / tot) * 100))}%` }} /></div></li>)}</ul> : <Empty text={t('Nothing recorded in this period.')} />}</Card> })}
+        <Card title={t('Position at the end of the period')}><L k={t('Account balances')} v={r.position.accounts} /><L k={t('Total savings')} v={r.position.savings} /><L k={t('Total assets')} v={r.position.total_assets} /><L k={t('Outstanding debts')} v={r.position.debts} /><L k={t('Net worth')} v={r.position.net_worth} strong /></Card>
+        <Card title={t('Budget performance')}>{r.budgets.length ? <div className="space-y-4">{r.budgets.map((b: Row) => <BudgetRow key={b.id} b={b} />)}</div> : <Empty text={t('No budgets set.')} />}</Card>
+      </div>}
+    </>
+  )
+}

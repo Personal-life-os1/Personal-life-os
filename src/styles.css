@@ -1,0 +1,75 @@
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-navy: #101b30;
+  --color-exec: #20394d;
+  --color-gold: #c6a45c;
+  --color-ivory: #f4f1e9;
+  --color-steel: #82949b;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-goldink: var(--goldink);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-warn: var(--warn);
+  --color-c1: var(--c1);
+  --color-c2: var(--c2);
+  --color-primary: var(--primary);
+  --color-onprimary: var(--onprimary);
+  --font-sans: 'Source Sans 3 Variable', 'PLOS Script', 'Noto Sans Arabic', system-ui, sans-serif;
+  --font-display: 'Source Serif 4 Variable', 'PLOS Script', 'Noto Naskh Arabic', Georgia, serif;
+  --shadow-card: 0 1px 2px rgb(16 27 48 / 0.05), 0 4px 14px rgb(16 27 48 / 0.04);
+}
+:root {
+  --bg: #f4f1e9; --surface: #ffffff; --raised: #faf8f3; --line: #e2dccd; --ink: #101b30; --soft: #566a74; --goldink: #82631f;
+  --good: #23704f; --bad: #a83a32; --warn: #8f5d0c; --c1: #2f6f9f; --c2: #b0852e; --primary: #20394d; --onprimary: #ffffff;
+  color-scheme: light;
+}
+.dark {
+  --bg: #0b1424; --surface: #14213a; --raised: #1a2a46; --line: #2a3c5b; --ink: #f4f1e9; --soft: #a5b5bc; --goldink: #d9bc7c;
+  --good: #6cc39b; --bad: #ee8f86; --warn: #e0b25c; --c1: #3b8cc9; --c2: #b5883a; --primary: #c6a45c; --onprimary: #101b30;
+  color-scheme: dark;
+}
+@layer base {
+  * { border-color: var(--line); }
+  html, body, #root { height: 100%; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  :lang(ps), :lang(ar) { line-height: 1.75; }
+  /* Names keep their own direction but line up with the page. */
+  [dir='rtl'] [dir='auto']:not(input, textarea, .tiptap) { text-align: right; }
+  [dir='ltr'] [dir='auto']:not(input, textarea, .tiptap) { text-align: left; }
+  button:not(:disabled), [role='button'] { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+  ::selection { background: #c6a45c55; }
+}
+@layer components {
+  .input { width: 100%; min-height: 40px; border-radius: 6px; border-width: 1px; background: var(--surface); padding: 6px 12px; color: var(--ink); transition: border-color 0.15s, box-shadow 0.15s; text-align: start; }
+  .input:hover { border-color: var(--color-steel); }
+  .input:focus-visible, .input[data-state='open'] { outline: none; border-color: var(--color-gold); box-shadow: 0 0 0 3px #c6a45c33; }
+  .input::placeholder { color: var(--soft); opacity: 0.8; }
+  .num { font-variant-numeric: tabular-nums lining-nums; unicode-bidi: isolate; direction: ltr; display: inline-block; white-space: nowrap; }
+  .pop { animation: pop 0.14s ease-out; }
+  .rise { animation: rise 0.18s ease-out; }
+  .rich h2 { font-family: var(--font-display); font-size: 1.35em; margin: 0.6em 0 0.3em; font-weight: 600; }
+  .rich ul { list-style: disc; padding-inline-start: 1.4em; } .rich ol { list-style: decimal; padding-inline-start: 1.6em; }
+  .rich blockquote { border-inline-start: 2px solid var(--color-gold); padding-inline-start: 0.9em; color: var(--soft); }
+  .rich p { margin: 0.35em 0; } .rich a { color: var(--c1); text-decoration: underline; } .rich code { background: var(--raised); padding: 0 4px; border-radius: 3px; }
+  .tiptap { outline: none; min-height: 300px; }
+}
+@keyframes pop { from { opacity: 0; transform: scale(0.98); } }
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+.recharts-surface:focus, .recharts-wrapper *:focus { outline: none; }
+@media print {
+  :root, .dark { --bg: #fff; --surface: #fff; --raised: #fff; --line: #ccc; --ink: #111; --soft: #444; --c1: #2f6f9f; --c2: #b0852e; --good: #23704f; --bad: #a83a32; color-scheme: light; }
+  html, body, #root { height: auto; }
+  .noprint { display: none !important; }
+  .printroot, .printroot main { display: block !important; height: auto !important; overflow: visible !important; }
+  .card { break-inside: avoid; box-shadow: none !important; }
+  @page { margin: 14mm; }
+}

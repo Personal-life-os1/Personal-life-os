@@ -1,1 +1,54 @@
-# Personal-life-os
+# Personal Life OS
+
+Your data. Your control. Your life. An offline desktop application for finances, planning, documents and records, in Pashto, Arabic and English.
+
+## Get an installer
+
+**From GitHub, with automatic updates.** Put this folder in a **public** GitHub repository (updates cannot be downloaded from a private one; the source contains no personal data). Under *Settings, Secrets and variables, Actions* add the secret `TAURI_SIGNING_PRIVATE_KEY` with the content of `plos-update.key`. Every push to `main` with a new version number is tested, built for Mac and Windows, signed and published under *Releases*. Installed copies then offer the new version.
+
+Keep `plos-update.key` private and backed up. Anyone who has it could sign an update; without it, installed copies accept no further updates and must be reinstalled by hand.
+
+**On a Mac, in one step.** Open Terminal, type `bash `, drag `install-mac.sh` onto the window and press Return. It downloads the build tools into a temporary folder, builds the application, puts it in Applications and removes the tools. Copies built this way do not receive automatic updates.
+
+**On your own computer.** Install [Node.js 22+](https://nodejs.org), [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). Windows also needs [Strawberry Perl](https://strawberryperl.com), used once to compile the database encryption. Then:
+
+```
+npm ci
+npx tauri build
+```
+
+The installers land in `src-tauri/target/release/bundle`. They are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn on first start until you add a signing certificate.
+
+The ready-made Windows installer was cross-compiled on Linux and packed with `scripts/windows-installer.nsi`. The workflow above builds natively on Windows and also runs the engine tests there; prefer its output for long-term use.
+
+Use `npx tauri dev` while developing.
+
+## First start
+
+1. Choose the language, your main currency and a password. The main currency is the one the ledger is kept in and cannot change later; other currencies can be added freely.
+2. Write down the recovery code. It is the only way in if the password is forgotten, and it opens backups on a new computer.
+3. Add your accounts with their current balances.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `src-tauri/core` | The engine: ledger, encryption, backups, reports. No interface code. |
+| `src-tauri/core/src/schema_v1.sql` | Database schema, including the triggers that refuse unbalanced postings |
+| `src-tauri/app` | Tauri desktop shell and credential-store access |
+| `src-tauri/devbridge` | Serves the engine to a browser for tests. Never shipped. |
+| `src` | React interface |
+| `src/lib/dict.ts` | All Pashto and Arabic text, one entry per line |
+| `docs/ARCHITECTURE.md` | Accounting rules, security design, backup format, known limits |
+
+## Font
+
+Pashto and Arabic text uses Bahij Mitra when it is installed on the computer, or a file chosen under Settings. The font is copyrighted and is not included. Otherwise the bundled Noto fonts are used.
+
+## Tests
+
+```
+npm run test:engine   # accounting, encryption, backup, recovery
+npm test              # translations, calendars, numbers, form validation
+npm run test:e2e      # the real interface against the real engine
+```

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+target/
+src-tauri/app/gen/
+test-results/
+playwright-report/
+*.plosbackup
+release/
+release.conf.json
+*.key
+*.key.pub

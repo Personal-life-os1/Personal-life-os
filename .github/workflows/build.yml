@@ -1,0 +1,92 @@
+name: Test and release
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+concurrency: release
+permissions:
+  contents: read
+
+jobs:
+  # A release is made only when the version number has changed.
+  plan:
+    runs-on: ubuntu-24.04
+    outputs: { release: "${{ steps.v.outputs.release }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          V=$(node -p "require('./package.json').version")
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V is already released"; echo "release=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$PRIVATE" = true ]; then echo "::error::This repository is private, so the application could not download updates. Make it public under Settings, General, Danger Zone."; exit 1; fi
+          if [ -z "$KEY" ]; then echo "::error::The secret TAURI_SIGNING_PRIVATE_KEY is missing. Add it under Settings, Secrets and variables, Actions."; exit 1; fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: plan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: npm ci
+      - run: npm run test:engine
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
+  installers:
+    needs: [plan, test]
+    if: needs.plan.outputs.release == 'true'
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, args: "--bundles nsis" }
+          - { os: macos-latest, args: "--target universal-apple-darwin --bundles app,dmg" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: npm ci
+      # The engine tests also run on the platform the installer is built for.
+      - run: npm run test:engine
+      - run: node scripts/release.mjs config ${{ github.repository }} release.conf.json
+      - run: npx tauri build ${{ matrix.args }} --config release.conf.json
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: |
+            src-tauri/target/**/bundle/dmg/*.dmg
+            src-tauri/target/**/bundle/macos/*.app.tar.gz
+            src-tauri/target/**/bundle/macos/*.app.tar.gz.sig
+            src-tauri/target/**/bundle/nsis/*-setup.exe
+            src-tauri/target/**/bundle/nsis/*-setup.exe.sig
+          if-no-files-found: error
+
+  # Published in one step, so installed copies never see a half-finished release.
+  publish:
+    needs: installers
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: built }
+      - run: node scripts/release.mjs manifest ${{ github.repository }} built
+      - run: gh release create "v$(node -p "require('./package.json').version")" release/* --target ${{ github.sha }} --title "Personal Life OS $(node -p "require('./package.json').version")" --notes "PersonalLifeOS-…-mac.dmg is for Mac, PersonalLifeOS-…-windows-setup.exe is for Windows."
+        env: { GH_TOKEN: "${{ github.token }}" }
