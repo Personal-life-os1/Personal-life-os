@@ -1,0 +1,133 @@
+//! Updating by building the published source on this computer. Used on a Mac while no signed release is available.
+//! The build runs in the background into a separate folder; the installed application is only replaced on request.
+use crate::util::*;
+use std::{fs, path::{Path, PathBuf}, sync::Mutex};
+
+pub const APP: &str = "Personal Life OS.app";
+static BUILD: Mutex<Option<u32>> = Mutex::new(None);
+
+fn fetch(url: &str) -> R<String> {
+    let ag: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(30))).build().into();
+    let get = || -> Result<String, ureq::Error> { ag.get(url).call()?.body_mut().read_to_string() };
+    get().map_err(|x| ed("UPDATE_OFFLINE", x))
+}
+fn numbers(v: &str) -> Option<[u64; 3]> {
+    let p: Vec<u64> = v.split('.').map(|x| x.parse().ok()).collect::<Option<_>>()?;
+    p.try_into().ok()
+}
+pub fn newer(candidate: &str, current: &str) -> bool {
+    matches!((numbers(candidate), numbers(current)), (Some(a), Some(b)) if a > b)
+}
+/// Version in the published package.json, if it is newer than this one.
+pub fn check(package_url: &str, current: &str) -> R<Option<String>> {
+    let v: serde_json::Value = serde_json::from_str(&fetch(package_url)?).map_err(|x| ed("UPDATE_OFFLINE", x))?;
+    Ok(v["version"].as_str().filter(|v| newer(v, current)).map(String::from))
+}
+
+/// Build into `dir` and return the finished application. Takes minutes.
+#[cfg(unix)]
+pub fn build(script_url: &str, dir: &Path) -> R<PathBuf> {
+    use std::os::unix::process::CommandExt;
+    let script = fetch(script_url)?;
+    if !script.starts_with("#!/bin/bash") { return Err(ed("UPDATE_FAILED", "script")); }
+    let (stage, log, file) = (dir.join("ready"), log_path(dir), dir.join("build.sh"));
+    let mut child = {
+        let mut b = BUILD.lock().unwrap_or_else(|p| p.into_inner());
+        if b.is_some() { return Err(e("UPDATE_RUNNING")); }
+        let _ = fs::remove_dir_all(dir);
+        fs::create_dir_all(&stage)?;
+        fs::write(&file, script)?;
+        let out = fs::File::create(dir.join("output.txt"))?;
+        let c = std::process::Command::new("/bin/bash").arg(&file).current_dir(dir).env("PLOS_STAGE", &stage).env("PLOS_LOG", &log)
+            .stdin(std::process::Stdio::null()).stdout(out.try_clone()?).stderr(out).process_group(0).spawn()?;
+        *b = Some(c.id());
+        c
+    };
+    let st = child.wait();
+    *BUILD.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    let app = stage.join(APP);
+    if !st?.success() || !app.join("Contents").is_dir() { return Err(e("UPDATE_BUILD")); }
+    Ok(app)
+}
+pub fn log_path(dir: &Path) -> PathBuf { dir.join("PLOS-build-log.txt") }
+
+/// Stop an unfinished build, for when the application is closed.
+#[cfg(unix)]
+pub fn cancel() {
+    if let Some(p) = *BUILD.lock().unwrap_or_else(|p| p.into_inner()) {
+        let _ = std::process::Command::new("/bin/kill").args(["-TERM", "--", &format!("-{p}")]).status();
+    }
+}
+
+/// Once this process has ended, put the new application in place of the old one and open it.
+/// If anything fails, the old one is put back and opened instead.
+#[cfg(unix)]
+pub fn swap_after_exit(new: &Path, installed: &Path, opener: &str) -> R<()> {
+    use std::os::unix::process::CommandExt;
+    const SH: &str = r#"
+PID=$1; NEW=$2; APP=$3; OPEN=$4; OLD="$APP.old"
+for _ in $(seq 100); do kill -0 "$PID" 2>/dev/null || break; sleep 0.2; done
+rm -rf "$APP.new" "$OLD"
+if cp -Rp "$NEW" "$APP.new" && mv "$APP" "$OLD"; then
+  if mv "$APP.new" "$APP"; then rm -rf "$OLD" "$NEW"; else mv "$OLD" "$APP"; fi
+fi
+rm -rf "$APP.new"
+"$OPEN" "$APP""#;
+    if !new.join("Contents").is_dir() || installed.extension().is_none_or(|x| x != "app") { return Err(ed("UPDATE_FAILED", "location")); }
+    std::process::Command::new("/bin/bash").args(["-c", SH, "swap", &std::process::id().to_string()]).arg(new).arg(installed).arg(opener)
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).process_group(0).spawn()?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+pub fn build(_: &str, _: &Path) -> R<PathBuf> { Err(e("UPDATE_OFF")) }
+#[cfg(not(unix))]
+pub fn cancel() {}
+#[cfg(not(unix))]
+pub fn swap_after_exit(_: &Path, _: &Path, _: &str) -> R<()> { Err(e("UPDATE_OFF")) }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    #[test]
+    fn versions() {
+        assert!(newer("0.10.0", "0.9.9") && newer("1.0.0", "0.9.9"));
+        for v in ["0.4.0", "0.3.9", "x", "1.0", ""] { assert!(!newer(v, "0.4.0"), "{v}"); }
+    }
+    fn serve(body: &'static str) -> String {
+        let s = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let u = format!("http://{}/", s.server_addr());
+        std::thread::spawn(move || for q in s.incoming_requests() { let _ = q.respond(tiny_http::Response::from_string(body)); });
+        u
+    }
+    #[test]
+    fn check_and_build() {
+        assert_eq!(check(&serve(r#"{"version":"9.1.0"}"#), "0.4.0").unwrap().as_deref(), Some("9.1.0"));
+        assert_eq!(check(&serve(r#"{"version":"0.4.0"}"#), "0.4.0").unwrap(), None);
+        assert_eq!(check("http://127.0.0.1:9/", "0.4.0").unwrap_err().code, "UPDATE_OFFLINE");
+        let d = tempfile::tempdir().unwrap();
+        let w = d.path().join("u");
+        let app = build(&serve("#!/bin/bash\necho hi > \"$PLOS_LOG\"; mkdir -p \"$PLOS_STAGE/Personal Life OS.app/Contents\""), &w).unwrap();
+        assert!(app.is_dir() && log_path(&w).exists());
+        assert_eq!(build(&serve("#!/bin/bash\nexit 3"), &w).unwrap_err().code, "UPDATE_BUILD");
+        assert_eq!(build(&serve("<html>"), &w).unwrap_err().code, "UPDATE_FAILED");
+        // closing the application stops the build and everything it started
+        let (w2, u) = (w.clone(), serve("#!/bin/bash\nsleep 60 & sleep 60"));
+        let t = std::thread::spawn(move || build(&u, &w2));
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        cancel();
+        assert_eq!(t.join().unwrap().unwrap_err().code, "UPDATE_BUILD");
+    }
+    /// The swap waits for this very process, so the waiting loop runs out (20 s) before it acts.
+    #[test]
+    fn swap_replaces_or_keeps() {
+        let d = tempfile::tempdir().unwrap();
+        let mk = |p: &str, v: &str| { let a = d.path().join(p); fs::create_dir_all(a.join("Contents")).unwrap(); fs::write(a.join("Contents/v"), v).unwrap(); a };
+        let (new, old) = (mk("stage/N.app", "2"), mk("Apps/N.app", "1"));
+        assert_eq!(swap_after_exit(&new, &d.path().join("Apps"), "/bin/true").unwrap_err().code, "UPDATE_FAILED");
+        swap_after_exit(&new, &old, "/bin/true").unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(23));
+        assert_eq!(fs::read_to_string(old.join("Contents/v")).unwrap(), "2");
+        assert_eq!(fs::read_dir(d.path().join("Apps")).unwrap().count(), 1);
+    }
+}

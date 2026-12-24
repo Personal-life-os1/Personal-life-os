@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use plos_core::{util::ed, App, Kdf, SecretStore, R};
+use plos_core::{selfupdate, util::ed, App, Kdf, SecretStore, R};
 use serde_json::{json, Value};
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -45,26 +45,80 @@ fn print_page(window: WebviewWindow) -> Result<(), String> {
     window.print().map_err(|x| x.to_string())
 }
 
-/// Update address, set by the release workflow. Builds made without it never look for updates.
-fn has_updates(app: &AppHandle) -> bool {
-    app.config().plugins.0.get("updater").and_then(|u| u["endpoints"].as_array()).is_some_and(|e| !e.is_empty())
+/// Address of signed releases, set by the build. Copies made without it never look for updates.
+fn endpoint(app: &AppHandle) -> Option<String> {
+    app.config().plugins.0.get("updater").and_then(|u| u["endpoints"][0].as_str().map(String::from))
 }
-async fn find_update(app: &AppHandle) -> Result<Option<Update>, Value> {
-    if !has_updates(app) {
+/// The published source of the same repository, for a Mac without a signed release to install.
+fn source(app: &AppHandle) -> Option<(String, String)> {
+    let test = cfg!(debug_assertions).then(|| std::env::var("PLOS_TEST_SOURCE").ok()).flatten();
+    if !cfg!(target_os = "macos") && test.is_none() {
+        return None;
+    }
+    let base = match test {
+        Some(b) => b,
+        None => {
+            let e = endpoint(app)?;
+            let repo = e.strip_prefix("https://github.com/")?.split("/releases/").next()?.to_string();
+            format!("https://raw.githubusercontent.com/{repo}/main")
+        }
+    };
+    Some((format!("{base}/package.json"), format!("{base}/install-mac.sh")))
+}
+enum Found {
+    Signed(Box<Update>),
+    Source(String),
+}
+async fn find_update(app: &AppHandle) -> Result<Option<Found>, Value> {
+    if endpoint(app).is_none() {
         return Err(ed("UPDATE_OFF", "").json());
     }
-    let bad = |x: tauri_plugin_updater::Error| ed("UPDATE_OFFLINE", x).json();
-    app.updater().map_err(bad)?.check().await.map_err(bad)
+    let signed = match app.updater() {
+        Ok(u) => u.check().await.map_err(|x| ed("UPDATE_OFFLINE", x)),
+        Err(x) => Err(ed("UPDATE_OFFLINE", x)),
+    };
+    if let Ok(Some(u)) = signed {
+        return Ok(Some(Found::Signed(Box::new(u))));
+    }
+    let Some((package, _)) = source(app) else {
+        return signed.map(|_| None).map_err(|x| x.json());
+    };
+    let current = app.package_info().version.to_string();
+    blocking(move || selfupdate::check(&package, &current)).await.map(|v| v.map(Found::Source))
 }
-/// Sends nothing but a plain request for the latest version file.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> R<T> + Send + 'static) -> Result<T, Value> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|x| ed("UPDATE_FAILED", x).json())?.map_err(|x| x.json())
+}
+fn build_dir(app: &AppHandle) -> Result<PathBuf, Value> {
+    app.path().app_cache_dir().map(|d| d.join("update")).map_err(|x| ed("UPDATE_FAILED", x).json())
+}
+/// Sends nothing but plain requests for the latest version number.
 #[tauri::command]
 async fn update_check(app: AppHandle) -> Result<Value, Value> {
-    Ok(find_update(&app).await?.map_or(Value::Null, |u| json!({ "version": u.version, "notes": u.body })))
+    Ok(match find_update(&app).await? {
+        None => Value::Null,
+        Some(Found::Signed(u)) => json!({ "version": u.version }),
+        Some(Found::Source(v)) => json!({ "version": v, "build": true }),
+    })
 }
-/// Downloads, verifies the signature against the key built into this program, installs and restarts.
+/// A signed release is verified, installed and started. Otherwise the source is built in the background
+/// and `ready` is returned; the running application is not touched until `update_restart`.
 #[tauri::command]
-async fn update_install(app: AppHandle, engine: State<'_, Arc<App>>) -> Result<(), Value> {
-    let u = find_update(&app).await?.ok_or_else(|| ed("UPDATE_OFFLINE", "").json())?;
+async fn update_install(app: AppHandle, engine: State<'_, Arc<App>>) -> Result<Value, Value> {
+    let u = match find_update(&app).await? {
+        Some(Found::Signed(u)) => u,
+        Some(Found::Source(_)) => {
+            let (_, script) = source(&app).ok_or_else(|| ed("UPDATE_OFF", "").json())?;
+            let dir = build_dir(&app)?;
+            let log = selfupdate::log_path(&dir);
+            let r = blocking(move || selfupdate::build(&script, &dir)).await;
+            if r.as_ref().is_err_and(|x| x["code"] == "UPDATE_BUILD") && cfg!(target_os = "macos") {
+                let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(log).spawn();
+            }
+            return r.map(|_| json!({ "ready": true }));
+        }
+        None => return Err(ed("UPDATE_OFFLINE", "").json()),
+    };
     let fail = |x: tauri_plugin_updater::Error| {
         eprintln!("update: {x}");
         ed("UPDATE_FAILED", x).json()
@@ -77,6 +131,20 @@ async fn update_install(app: AppHandle, engine: State<'_, Arc<App>>) -> Result<(
     u.install(file).map_err(fail)?;
     let _ = engine.call("lock", &Value::Null);
     app.restart()
+}
+/// Close, replace this application with the one that was built, and open it.
+#[tauri::command]
+fn update_restart(app: AppHandle, engine: State<'_, Arc<App>>) -> Result<(), Value> {
+    let bad = |x: &str| ed("UPDATE_FAILED", x).json();
+    let new = build_dir(&app)?.join("ready").join(selfupdate::APP);
+    let test = cfg!(debug_assertions).then(|| std::env::var("PLOS_TEST_APP").ok()).flatten().map(PathBuf::from);
+    let me = std::env::current_exe().map_err(|x| bad(&x.to_string()))?;
+    let installed = test.or_else(|| me.ancestors().nth(3).map(PathBuf::from)).ok_or_else(|| bad("location"))?;
+    let open = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "/bin/true" };
+    selfupdate::swap_after_exit(&new, &installed, open).map_err(|x| x.json())?;
+    let _ = engine.call("lock", &Value::Null);
+    app.exit(0);
+    Ok(())
 }
 
 fn main() {
@@ -97,7 +165,12 @@ fn main() {
             app.manage(Arc::new(App::new(dir, Box::new(Os), Kdf::default())));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![engine, print_page, update_check, update_install])
-        .run(tauri::generate_context!())
-        .expect("failed to start Personal Life OS");
+        .invoke_handler(tauri::generate_handler![engine, print_page, update_check, update_install, update_restart])
+        .build(tauri::generate_context!())
+        .expect("failed to start Personal Life OS")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                selfupdate::cancel();
+            }
+        });
 }

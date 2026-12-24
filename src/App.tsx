@@ -7,7 +7,7 @@ import { call, osNotify, type Row } from './lib/api'
 import { fmtDate, today } from './lib/dates'
 import { digits } from './lib/format'
 import { loadFont } from './lib/font'
-import { checkUpdate, installUpdate, useUpdate } from './lib/update'
+import { checkUpdate, installUpdate, restartUpdate, useUpdate } from './lib/update'
 import { errText, t } from './lib/i18n'
 import { applyPrefs, isRtl, onPrefs, prefs, setPrefs, type Prefs } from './lib/prefs'
 import { AppProvider, emptyRef, loadRef, refresh, useApp, useData, type Ref } from './lib/store'
@@ -110,11 +110,12 @@ function UpdateBar() {
     const i = setInterval(look, 6 * 3600_000)
     return () => clearInterval(i)
   }, [auto])
-  if (!u.version || later === u.version) return null
+  if (!u.version || (later === u.version && !u.busy && !u.ready)) return null
+  const text = u.ready ? t('Finish what you are writing, then open it.') : u.busy ? (u.build ? t('It is being prepared in the background, for a few minutes. You can keep working; do not close the application.') : t('Downloading. The application restarts by itself.')) : t('Your data stays as it is and is backed up first.')
   return (
     <div role="status" className="noprint flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b bg-raised px-6 py-2.5">
-      <p><b className="font-semibold">{t('Version {v} is ready', { v: digits(u.version) })}</b> <span className="text-soft">{u.busy ? t('Downloading. The application restarts by itself.') : t('Your data stays as it is and is backed up first.')}</span></p>
-      <span className="flex gap-2">{!u.busy && <Button size="sm" onClick={() => setLater(u.version!)}>{t('Later')}</Button>}<Button size="sm" v="gold" disabled={u.busy} onClick={() => installUpdate().catch((x) => toast(errText(x), true))}>{u.busy ? t('Working…') : t('Update')}</Button></span>
+      <p><b className="font-semibold">{u.busy ? t('Version {v}', { v: digits(u.version) }) : t('Version {v} is ready', { v: digits(u.version) })}</b> <span className="text-soft">{text}</span></p>
+      <span className="flex gap-2">{!u.busy && !u.ready && <Button size="sm" onClick={() => setLater(u.version!)}>{t('Later')}</Button>}<Button size="sm" v="gold" disabled={u.busy} onClick={() => (u.ready ? restartUpdate() : installUpdate()).catch((x) => toast(errText(x), true))}>{u.busy ? t('Working…') : u.ready ? t('Open the new version') : t('Update')}</Button></span>
     </div>
   )
 }

@@ -9,6 +9,7 @@ pub mod font;
 pub mod life;
 pub mod money;
 pub mod reports;
+pub mod selfupdate;
 pub mod util;
 
 pub use api::App;

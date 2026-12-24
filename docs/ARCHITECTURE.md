@@ -41,7 +41,7 @@ Cloud backup uploads the same encrypted files over WebDAV (HTTPS only). Failed u
 
 ## Network access
 
-Copies installed from a GitHub release ask GitHub for the latest version number after unlocking and every six hours. No personal data is sent, nothing is downloaded until the user agrees, and it can be turned off in Settings. An update is installed only if its signature matches the key built into the program. The data is backed up when the new version first opens.
+Copies installed from a GitHub release ask GitHub for the latest version number after unlocking and every six hours. No personal data is sent, nothing is downloaded until the user agrees, and it can be turned off in Settings. A signed update is installed only if its signature matches the key built into the program. On a Mac, when no signed release exists, the application can instead build the source published in the same GitHub repository. That path relies on HTTPS and on the security of the GitHub account, so protect the account with two-factor authentication. The data is backed up when the new version first opens.
 
 Two more features are off until enabled: cloud backup, and online exchange rates from exchangerate-api.com, which sends only the ledger currency code. The provider requires the attribution link shown on the Multi-Currency page.
 

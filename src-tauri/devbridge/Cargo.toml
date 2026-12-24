@@ -1,6 +1,6 @@
 [package]
 name = "plos-devbridge"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 publish = false
 description = "Development only: serves the real engine over localhost so browser tests exercise it. Never shipped."

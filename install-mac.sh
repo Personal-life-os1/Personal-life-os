@@ -6,7 +6,9 @@ set -euo pipefail
 REPO=Personal-life-os1/Personal-life-os
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\n\033[1;31m%s\033[0m\n' "$*"; exit 1; }
-LOG="$HOME/Desktop/PLOS-build-log.txt"
+# The application itself runs this with PLOS_STAGE set: it then only builds, into that folder.
+STAGE=${PLOS_STAGE:-}
+LOG=${PLOS_LOG:-"$HOME/Desktop/PLOS-build-log.txt"}
 trap 'printf "\n\033[1;31mکار ونه شو. دا فایل راولېږئ / Failed. Please send this file:\n%s\033[0m\n" "$LOG"' ERR
 
 [ "$(uname -s)" = Darwin ] || fail "دا یوازې پر میک چلېږي / This only runs on a Mac."
@@ -56,8 +58,11 @@ PID=$!
 while kill -0 "$PID" 2>/dev/null; do printf '.'; sleep 5; done
 wait "$PID"
 
+SRC="$CARGO_TARGET_DIR/release/bundle/macos/Personal Life OS.app"
+if [ -n "$STAGE" ]; then ditto "$SRC" "$STAGE/Personal Life OS.app"; cd "$HOME"; rm -rf "$W"; exit 0; fi
+
 say "4/4  نصبېږي / Installing"
-APP="Personal Life OS.app"; SRC="$CARGO_TARGET_DIR/release/bundle/macos/$APP"
+APP="Personal Life OS.app"
 [ -d "$SRC" ]
 D=/Applications; [ -w "$D" ] || { D="$HOME/Applications"; mkdir -p "$D"; }
 osascript -e 'tell application id "com.personallifeos.desktop" to quit' >/dev/null 2>&1 || true; sleep 2
