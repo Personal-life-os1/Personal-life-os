@@ -415,6 +415,26 @@ pub fn debts(c: &Connection) -> R<Value> {
     }
     Ok(json!(v))
 }
+/// Totals of all debts in one direction, in the reporting currency at today's rates.
+pub fn debts_total(c: &Connection, direction: &str) -> R<Value> {
+    let (rep, t) = (crate::reports::reporting(c), today());
+    let (mut all, mut paid, mut left, mut late, mut open) = (0, 0, 0, 0, 0);
+    for d in debts(c)?.as_array().unwrap().iter().filter(|d| d["direction"] == direction) {
+        let cur = d.s("currency")?;
+        let conv = |v: i64| exchange(c, v, &cur, &rep, &t);
+        let out = d.i("outstanding_minor")?;
+        let (a, l) = (conv(d.i("principal_minor")?)?, conv(out)?);
+        all += a;
+        left += l;
+        paid += a - l; // by subtraction, so the three figures always add up
+        open += (out > 0) as i64;
+        let inst = d["installments"].as_array().unwrap();
+        let overdue: i64 = if inst.is_empty() { if d.os("due_date").is_some_and(|x| x < t) { out } else { 0 } }
+            else { inst.iter().filter(|i| i["status"] == "overdue").map(|i| i["amount_minor"].as_i64().unwrap() - i["paid_minor"].as_i64().unwrap()).sum() };
+        late += conv(overdue)?;
+    }
+    Ok(json!({"currency": rep, "total": all, "paid": paid, "left": left, "overdue": late, "open": open}))
+}
 pub fn save_debt(c: &Connection, a: &Value) -> R<Value> {
     if a.oi("id").is_some() {
         // The amount, currency and date are ledger facts; only descriptive fields change later.

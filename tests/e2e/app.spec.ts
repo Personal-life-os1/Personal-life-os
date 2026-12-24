@@ -150,6 +150,7 @@ test('debts, savings, budgets, commitments and assets', async () => {
   await nav('Debt Management')
   await expect(main()).toContainText('2,000.00')
   await expect(main()).toContainText('33% repaid of')
+  await expect(main().getByRole('region', { name: 'All debts together' })).toContainText(/Total still to pay.*2,000\.00.*3,000\.00.*1,000\.00/)
   await main().getByRole('button', { name: 'Schedule and history' }).click()
   await expect(dialog().getByRole('row', { name: /Paid/ })).not.toHaveCount(0)
   await page.keyboard.press('Escape')

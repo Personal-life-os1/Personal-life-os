@@ -484,6 +484,7 @@ fn command(c: &Connection, cmd: &str, a: &Value) -> R<Value> {
         "accounts.balance" => finance::set_balance(c, a),
         "parts" => reports::parts(c, a),
         "debts" => finance::debts(c),
+        "debts.total" => finance::debts_total(c, &a.s("direction")?),
         "debts.pay" => finance::pay_debt(c, a),
         "savings" => finance::savings(c),
         "savings.move" => finance::move_savings(c, a),

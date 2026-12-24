@@ -197,6 +197,20 @@ fn spending_recorded_before_the_balance() {
 }
 
 #[test]
+fn total_of_all_debts() {
+    let t = setup("SAR");
+    let (a, day) = (t.acc("Bank", "SAR", "1000"), today());
+    t.ok("rates.save", json!({"currency":"USD","date":day,"rate":"3.75"}));
+    let d = t.new("debts", json!({"direction":"owe","counterparty":"A","currency":"SAR","principal":"600","date":"2026-01-01","installments":3,"first_due":add_days(&day,-1).unwrap()}));
+    t.new("debts", json!({"direction":"owe","counterparty":"B","currency":"USD","principal":"100","date":"2026-01-01","due_date":add_days(&day,-1).unwrap()}));
+    t.new("debts", json!({"direction":"lent","counterparty":"C","currency":"SAR","principal":"50","date":"2026-01-01"}));
+    t.ok("debts.pay", json!({"debt_id":d,"account_id":a,"date":day,"principal":"150"}));
+    let r = t.ok("debts.total", json!({"direction":"owe"}));
+    assert_eq!(r, json!({"currency":"SAR","total":97500,"paid":15000,"left":82500,"overdue":5000+37500,"open":2}));
+    assert_eq!(t.ok("debts.total", json!({"direction":"lent"}))["left"], 5000);
+}
+
+#[test]
 fn planner() {
     let t = setup("USD");
     let day = today();

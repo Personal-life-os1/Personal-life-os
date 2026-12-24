@@ -202,6 +202,7 @@ export function Debts() {
   const { data } = useData<Row[]>('debts')
   const [tab, setTab] = useState('owe')
   const [open, setOpen] = useState<number | null>(null)
+  const { data: sum, error } = useData('debts.total', { direction: tab })
   const list = data?.filter((d) => d.direction === tab)
   const d = data?.find((x) => x.id === open)
   const { data: pays } = useData<Row[]>(d ? 'tx.list' : null, { ref_type: 'debt', ref_id: d?.id })
@@ -209,6 +210,17 @@ export function Debts() {
     <>
       <PageHead title={t('nav:debts')}><Button onClick={() => openForm('payment', { debts: data })}><HandCoins size={16} />{t('Record a repayment')}</Button><Button v="primary" onClick={() => openForm('debt', { direction: tab })}><Plus size={16} />{t('New debt or loan')}</Button></PageHead>
       <div className="mb-4"><Tabs value={tab} onChange={setTab} items={[{ value: 'owe', label: t('dir:owe') }, { value: 'lent', label: t('dir:lent') }]} /></div>
+      {error && <RateProblem error={error} />}
+      {sum && !!list?.length && (
+        <section aria-label={t('All debts together')} className="card mb-4 rounded-lg border bg-surface p-4 shadow-card">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
+            <div><h2 className="text-[13px] text-soft">{tab === 'owe' ? t('Total still to pay') : t('Total still to receive')}</h2><p className="text-[1.7rem] font-semibold leading-snug"><Money v={sum.left} cur={sum.currency} /></p></div>
+            <dl className="flex flex-wrap gap-x-10 gap-y-2">{([[t('All debts from the start'), sum.total, ''], [t('Repaid'), sum.paid, 'text-good'], ...(sum.overdue ? [[t('Overdue'), sum.overdue, 'text-bad']] : [])] as [string, number, string][]).map(([k, v, c]) => <div key={k}><dt className="text-[13px] text-soft">{k}</dt><dd className={cn('text-base font-semibold', c)}><Money v={v} cur={sum.currency} /></dd></div>)}
+              <div><dt className="text-[13px] text-soft">{t('Open debts')}</dt><dd className="text-base font-semibold">{digits(sum.open)}</dd></div></dl>
+          </div>
+          <Progress label={t('Repaid')} pct={sum.total ? (sum.paid / sum.total) * 100 : 0} />
+        </section>
+      )}
       {list && !list.length && <Card><Empty text={tab === 'owe' ? t('You have no recorded debts.') : t('You have not recorded any money lent.')} /></Card>}
       <div className="grid gap-4 xl:grid-cols-2">{list?.map((x) => {
         const late = x.next_due && x.next_due < today()
