@@ -83,7 +83,8 @@ function useTx(extra: Row) {
   const [q, setQ] = useState('')
   const [from, setFrom] = useState(''), [to, setTo] = useState('')
   const [account, setAccount] = useState(''), [category, setCategory] = useState('')
-  const { data } = useData<Row[]>('tx.list', { q, from, to, account_id: account, category_id: category, ...extra })
+  const args = { q, from, to, account_id: account, category_id: category, ...extra }
+  const { data } = useData<Row[]>('tx.list', args)
   const { ref } = useApp()
   const bar = (
     <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -93,7 +94,7 @@ function useTx(extra: Row) {
       {!extra.kinds?.includes('transfer') && <div className="w-48"><Select label={t('Category')} value={category} onChange={setCategory} placeholder={t('All categories')} options={[{ value: '', label: t('All categories') }, ...ref.categories.map((c) => ({ value: String(c.id), label: catName(c) }))]} /></div>}
     </div>
   )
-  return { data, bar, filtered: !!(q || from || to || account || category) }
+  return { data, bar, args, filtered: !!(q || from || to || account || category) }
 }
 
 /** One figure repeated in the user's other chosen currencies. */
@@ -149,10 +150,25 @@ export function RateProblem({ error }: { error: any }) {
   return <Card className="mb-5 border-warn/50"><div className="flex flex-wrap items-center justify-between gap-3"><p>{errText(error)}</p>{error.code === 'NO_RATE' && <Button v="primary" onClick={() => openForm('rate', { currency: error.detail })}>{t('Add exchange rate')}</Button>}</div></Card>
 }
 
+/** What the listed records add up to. Income and expenses stay apart; nothing is subtracted. */
+function Totals({ args, tab, filtered }: { args: Row; tab: string; filtered: boolean }) {
+  const { data: s, error } = useData('tx.totals', args)
+  if (error) return <RateProblem error={error} />
+  if (!s) return null
+  const card = (k: 'income' | 'expense', title: string, icon: typeof Wallet, tone: string) => (
+    <StatCard key={k} icon={icon} title={title} note={filtered ? t('Total for the chosen filters') : t('Total of everything recorded')}
+      value={<><p className="text-figure font-semibold leading-tight"><Money v={s[k]} cur={s.currency} className={tone} /></p><Also items={s.also} k={k} /></>} />
+  )
+  return <div className="mb-5 grid gap-5 sm:grid-cols-2">
+    {tab !== 'expense' && card('income', t('Total income'), ArrowDownLeft, 'text-good')}
+    {tab !== 'income' && card('expense', t('Total expenses'), ArrowUpRight, 'text-bad')}
+  </div>
+}
+
 export function IncomeExpenses() {
   const { ref, openForm, remove } = useApp()
   const [tab, setTab] = useState('all')
-  const { data, bar, filtered } = useTx({ kinds: tab === 'all' ? ['income', 'expense', 'debt_payment'] : [tab] })
+  const { data, bar, args, filtered } = useTx({ kinds: tab === 'all' ? ['income', 'expense', 'debt_payment'] : [tab] })
   const cats = ref.categories
   return (
     <>
@@ -166,7 +182,7 @@ export function IncomeExpenses() {
             ))}</ul>
           </Card>
         ))}</div>
-      ) : <Card>{bar}<TxTable rows={data} empty={filtered ? t('Nothing matches these filters.') : t('No records yet. Add your first income or expense.')} /></Card>}
+      ) : <>{(!!data?.length || filtered) && <Totals args={args} tab={tab} filtered={filtered} />}<Card>{bar}<TxTable rows={data} empty={filtered ? t('Nothing matches these filters.') : t('No records yet. Add your first income or expense.')} /></Card></>}
     </>
   )
 }

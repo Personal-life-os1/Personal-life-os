@@ -269,7 +269,8 @@ pub fn restore_tx(c: &Connection, id: i64) -> R<Value> {
     Ok(json!({ "id": id }))
 }
 
-pub fn list_tx(c: &Connection, a: &Value) -> R<Value> {
+/// Conditions on `transactions t` for the filters the list understands.
+fn tx_filter(a: &Value) -> (String, Vec<Box<dyn rusqlite::ToSql>>) {
     let mut w = vec![if a.b("voided") { "t.voided_at IS NOT NULL AND t.replaced_by IS NULL" } else { "t.voided_at IS NULL" }.to_string()];
     let mut p: Vec<Box<dyn rusqlite::ToSql>> = vec![];
     let mut add = |w: &mut Vec<String>, cond: &str, v: Box<dyn rusqlite::ToSql>| {
@@ -288,6 +289,35 @@ pub fn list_tx(c: &Connection, a: &Value) -> R<Value> {
         let l: Vec<String> = ks.iter().filter_map(|k| k.as_str()).filter(|k| k.chars().all(|c| c.is_ascii_lowercase() || c == '_')).map(|k| format!("'{k}'")).collect();
         if !l.is_empty() { w.push(format!("t.kind IN({})", l.join(","))); }
     }
+    (w.join(" AND "), p)
+}
+/// Income and expenses of the listed transactions, each on its own and never subtracted from the other.
+/// Takes the same filters as `tx.list`; every record counts, however long the list is.
+pub fn tx_totals(c: &Connection, a: &Value) -> R<Value> {
+    let mut v = tx_totals_in(c, a, &crate::reports::reporting(c))?;
+    v["also"] = json!(crate::reports::also(c, |cur| tx_totals_in(c, a, cur))?);
+    Ok(v)
+}
+fn tx_totals_in(c: &Connection, a: &Value, rep: &str) -> R<Value> {
+    let (w, mut p) = tx_filter(a);
+    let mut only = String::new();
+    if let Some(v) = a.oi("category_id") {
+        p.push(Box::new(v));
+        only = format!(" AND l.owner_id=?{}", p.len());
+    }
+    let refs: Vec<&dyn rusqlite::ToSql> = p.iter().map(|x| x.as_ref()).collect();
+    let bk = book(c);
+    let (mut income, mut expense) = (0, 0);
+    for r in rows(c, &format!("SELECT l.class, e.currency, t.date, SUM(e.amount_minor) AS a, SUM(e.base_minor) AS b FROM transactions t
+          JOIN transaction_entries e ON e.transaction_id=t.id JOIN ledger_accounts l ON l.id=e.ledger_id AND l.owner_type='category'
+          WHERE {w}{only} GROUP BY l.class, e.currency, t.date"), &refs)? {
+        let v = if r.s("currency")? == rep { r.i("a")? } else { exchange(c, r.i("b")?, &bk, rep, &r.s("date")?)? };
+        if r["class"] == "income" { income -= v } else { expense += v }
+    }
+    Ok(json!({"currency": rep, "income": income, "expense": expense}))
+}
+pub fn list_tx(c: &Connection, a: &Value) -> R<Value> {
+    let (w, p) = tx_filter(a);
     let sql = format!(
         "SELECT q.*, (SELECT name FROM categories WHERE id=q.category_id) AS category_name, (SELECT name FROM accounts WHERE id=COALESCE(q.from_account_id,q.account_id)) AS account_name,
           (SELECT name FROM accounts WHERE id=q.to_account_id) AS to_name FROM (SELECT t.*, (SELECT COUNT(*) FROM attachments x WHERE x.owner_type='transaction' AND x.owner_id=t.id) AS files,
@@ -297,7 +327,7 @@ pub fn list_tx(c: &Connection, a: &Value) -> R<Value> {
           (SELECT e.amount_minor FROM transaction_entries e JOIN ledger_accounts l ON l.id=e.ledger_id WHERE e.transaction_id=t.id AND l.owner_type='account' LIMIT 1) AS account_minor,
           (SELECT e.rate_e12 FROM transaction_entries e WHERE e.transaction_id=t.id AND e.currency=t.currency LIMIT 1) AS rate_e12
          FROM transactions t LEFT JOIN transfers tr ON tr.transaction_id=t.id WHERE {} ORDER BY t.date DESC, t.id DESC LIMIT {}) q",
-        w.join(" AND "), a.oi("limit").unwrap_or(1000).clamp(1, 100_000));
+        w, a.oi("limit").unwrap_or(1000).clamp(1, 100_000));
     let refs: Vec<&dyn rusqlite::ToSql> = p.iter().map(|x| x.as_ref()).collect();
     Ok(json!(rows(c, &sql, &refs)?))
 }

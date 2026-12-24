@@ -224,6 +224,37 @@ fn total_of_all_debts() {
 }
 
 #[test]
+fn totals_follow_the_list() {
+    let t = setup("SAR");
+    let (a, b) = (t.acc("Bank", "SAR", "1000"), t.acc("Dollars", "USD", "0"));
+    let sums = |x: Value| { let r = t.ok("tx.totals", x); (r.i("income").unwrap(), r.i("expense").unwrap()) };
+    t.ok("settings.set", json!({"show_currencies":"SAR"}));
+    t.ok("rates.save", json!({"currency":"USD","date":"2026-01-01","rate":"3.75"}));
+    assert_eq!(sums(json!({})), (0, 0));
+    let (food, home) = (t.cat("Food & groceries"), t.cat("Housing"));
+    t.new("transactions", json!({"kind":"income","date":"2026-02-01","account_id":a,"category_id":t.cat("Salary"),"amount":"5000"}));
+    t.new("transactions", json!({"kind":"expense","date":"2026-02-02","account_id":a,"category_id":food,"amount":"32","description":"کیک"}));
+    let gone = t.new("transactions", json!({"kind":"expense","date":"2026-02-03","account_id":a,"category_id":home,"amount":"700"}));
+    t.new("transactions", json!({"kind":"transfer","date":"2026-02-03","account_id":a,"to_account_id":a + 1,"amount":"100","to_amount":"26.67","fee":"2"}));
+    t.new("transactions", json!({"kind":"expense","date":"2026-03-01","account_id":b,"category_id":food,"amount":"10","rate":"3.75"}));
+    let page = json!({"kinds":["income","expense","debt_payment"]});
+    assert_eq!(sums(page.clone()), (500000, 3200 + 70000 + 3750), "a transfer is neither income nor expense");
+    assert_eq!(sums(json!({"kinds":["expense"]})), (0, 76950));
+    assert_eq!(sums(json!({"kinds":["income"]})), (500000, 0));
+    assert_eq!(sums(json!({"category_id":food})), (0, 6950));
+    assert_eq!(sums(json!({"account_id":b,"kinds":["expense"]})), (0, 3750));
+    assert_eq!(sums(json!({"from":"2026-02-02","to":"2026-02-28","kinds":["income","expense"]})), (0, 73200));
+    assert_eq!(sums(json!({"q":"کیک"})), (0, 3200));
+    // the list's length limit does not shorten the total; deleted records are left out
+    assert_eq!(sums(json!({"limit":1,"kinds":["expense"]})), (0, 76950));
+    t.ok("delete", json!({"entity":"transactions","id":gone}));
+    assert_eq!(sums(page.clone()), (500000, 6950));
+    t.ok("settings.set", json!({"show_currencies":"AFN,SAR,USD"}));
+    let r = t.ok("tx.totals", page);
+    assert_eq!(r["also"][0], json!({"currency":"AFN","missing":"AFN"}));
+}
+
+#[test]
 fn planner() {
     let t = setup("USD");
     let day = today();

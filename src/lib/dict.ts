@@ -498,6 +498,8 @@ export const dict: Record<string, [string, string]> = {
   "Total balance": ["ټوله پاتې", "إجمالي الرصيد"],
   "Total expenses": ["ټول لګښتونه", "إجمالي المصروفات"],
   "Total income": ["ټول عاید", "إجمالي الدخل"],
+  "Total for the chosen filters": ["د ټاکل شویو فلټرونو مجموعه", "المجموع حسب عوامل التصفية"],
+  "Total of everything recorded": ["د ټولو ثبت شویو مجموعه", "مجموع كل ما سُجّل"],
   "Total savings": ["ټوله سپما", "إجمالي المدخرات"],
   "Totals and reports are shown in this currency. Every transaction keeps its original currency.": ["مجموعې او راپورونه په دې پیسو ښودل کېږي. هره راکړه ورکړه خپل اصلي اسعار ساتي.", "تُعرض المجاميع والتقارير بهذه العملة، وتحتفظ كل معاملة بعملتها الأصلية."],
   "Transactions": ["راکړې ورکړې", "المعاملات"],

@@ -479,6 +479,7 @@ fn command(c: &Connection, cmd: &str, a: &Value) -> R<Value> {
         } }
         "trash.list" => entities::trash(c),
         "tx.list" => finance::list_tx(c, a),
+        "tx.totals" => finance::tx_totals(c, a),
         "tx.entries" => finance::entries(c, a.i("id")?),
         "accounts" => finance::accounts(c),
         "accounts.balance" => finance::set_balance(c, a),

@@ -254,6 +254,22 @@ test('global search opens the record', async () => {
   await page.keyboard.press('Enter')
   await expect(main().getByRole('textbox', { name: 'Title' })).toHaveValue('Ideas')
 })
+test('income and expense totals follow the tab and the filters', async () => {
+  await nav('Income & Expenses')
+  const kinds = ['income', 'expense', 'debt_payment']
+  const all = await engine('tx.totals', { kinds })
+  const m = (v: number) => (v / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })
+  const card = (n: string) => main().getByRole('region', { name: n })
+  await expect(card('Total income')).toContainText(m(all.income))
+  await expect(card('Total expenses')).toContainText(m(all.expense))
+  await main().getByRole('tab', { name: 'Expenses' }).click()
+  await expect(card('Total income')).toHaveCount(0)
+  await main().getByPlaceholder('Search').fill('nothing-like-this')
+  await expect(card('Total expenses')).toContainText('0.00')
+  await expect(card('Total expenses')).toContainText('Total for the chosen filters')
+  await main().getByPlaceholder('Search').fill('')
+})
+
 test('calculator result becomes an expense', async () => {
   await page.getByRole('button', { name: 'Calculator' }).click()
   const box = page.getByRole('dialog', { name: 'Calculator' })
