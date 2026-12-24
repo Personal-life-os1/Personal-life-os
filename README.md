@@ -8,7 +8,11 @@ Your data. Your control. Your life. An offline desktop application for finances,
 
 Keep `plos-update.key` private and backed up. Anyone who has it could sign an update; without it, installed copies accept no further updates and must be reinstalled by hand.
 
-**On a Mac, in one step.** Open Terminal, type `bash `, drag `install-mac.sh` onto the window and press Return. It downloads the build tools into a temporary folder, builds the application, puts it in Applications and removes the tools. Copies built this way do not receive automatic updates.
+**On a Mac, in one step.** Paste this line into Terminal. It builds the latest version on your Mac, puts it in Applications and removes the build tools:
+
+```
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Personal-life-os1/Personal-life-os/main/install-mac.sh)"
+```
 
 **On your own computer.** Install [Node.js 22+](https://nodejs.org), [Rust](https://rustup.rs) and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). Windows also needs [Strawberry Perl](https://strawberryperl.com), used once to compile the database encryption. Then:
 

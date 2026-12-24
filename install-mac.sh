@@ -1,8 +1,9 @@
 #!/bin/bash
 # Builds Personal Life OS on this Mac and puts it in Applications.
+# Run it from the source folder, or on its own: it then downloads the latest source from GitHub.
 # Build tools go into one temporary folder that is removed after success. No administrator password is used.
 set -euo pipefail
-cd "$(dirname "$0")"
+REPO=Personal-life-os1/Personal-life-os
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\n\033[1;31m%s\033[0m\n' "$*"; exit 1; }
 LOG="$HOME/Desktop/PLOS-build-log.txt"
@@ -21,6 +22,14 @@ if ! xcode-select -p >/dev/null 2>&1; then
 fi
 
 W="$HOME/Library/Caches/plos-build"; mkdir -p "$W"
+HERE=$(cd "$(dirname "$0")" 2>/dev/null && pwd || pwd)
+if [ -f "$HERE/src-tauri/app/tauri.conf.json" ]; then cd "$HERE"; else
+  rm -rf "$W/src"; mkdir -p "$W/src"
+  curl -fsSL --retry 3 "https://codeload.github.com/$REPO/tar.gz/refs/heads/main" -o "$W/src.tar.gz"
+  tar -xzf "$W/src.tar.gz" -C "$W/src" --strip-components 1; cd "$W/src"
+fi
+# Later signed releases are offered inside the application.
+printf '{"plugins":{"updater":{"endpoints":["https://github.com/%s/releases/latest/download/latest.json"]}}}' "$REPO" > "$W/updates.json"
 export CARGO_HOME="$W/cargo" RUSTUP_HOME="$W/rustup" npm_config_cache="$W/npm" CARGO_TARGET_DIR="$W/target"
 export PATH="$W/node/bin:$CARGO_HOME/bin:$PATH"
 
@@ -42,7 +51,7 @@ fi
 
 say "3/4  پروګرام جوړېږي. دا اوږد کار دی؛ کړکۍ مه تړئ / Building. This takes a while; keep this window open."
 npm ci --no-audit --no-fund >> "$LOG" 2>&1
-npx tauri build --bundles app >> "$LOG" 2>&1 &
+npx tauri build --bundles app --config "$W/updates.json" >> "$LOG" 2>&1 &
 PID=$!
 while kill -0 "$PID" 2>/dev/null; do printf '.'; sleep 5; done
 wait "$PID"
@@ -51,8 +60,9 @@ say "4/4  نصبېږي / Installing"
 APP="Personal Life OS.app"; SRC="$CARGO_TARGET_DIR/release/bundle/macos/$APP"
 [ -d "$SRC" ]
 D=/Applications; [ -w "$D" ] || { D="$HOME/Applications"; mkdir -p "$D"; }
+osascript -e 'tell application id "com.personallifeos.desktop" to quit' >/dev/null 2>&1 || true; sleep 2
 rm -rf "$D/$APP.new"; ditto "$SRC" "$D/$APP.new"; rm -rf "${D:?}/$APP"; mv "$D/$APP.new" "$D/$APP"
 trap - ERR
-rm -rf "$W" "$LOG"
+cd "$HOME"; rm -rf "$W" "$LOG"
 say "بشپړ شو! پروګرام په دې ځای کې دی / Done. The app is in: $D"
 open "$D/$APP"

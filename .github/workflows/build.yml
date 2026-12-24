@@ -2,6 +2,8 @@ name: Test and release
 on:
   push: { branches: [main] }
   workflow_dispatch:
+  # Tries again when no Mac machine was free. Does nothing once the version is released.
+  schedule: [{ cron: "17 */6 * * *" }]
 concurrency: release
 permissions:
   contents: read
@@ -27,6 +29,7 @@ jobs:
 
   test:
     needs: plan
+    if: needs.plan.outputs.release == 'true' || github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
