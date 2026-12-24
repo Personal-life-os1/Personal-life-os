@@ -88,15 +88,20 @@ export function PageHead({ title, text, children }: { title: string; text?: Reac
   return <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3"><div className="min-w-0"><h1 className="text-title font-semibold leading-snug">{title}</h1><p className="text-[13.5px] text-soft">{text ?? t('desc:' + page)}</p></div>{children && <div className="noprint flex flex-wrap items-center gap-2">{children}</div>}</div>
 }
 /** One key figure: heading, value, the same value in other currencies, then details. */
-export function StatCard({ icon: I, title, note, value, none, action, onOpen, children }: { icon: Icon; title: string; note?: string; value?: ReactNode; none?: string; action?: ReactNode; onOpen?: () => void; children?: ReactNode }) {
+/** Each kind of figure keeps one colour wherever it appears. */
+const TONES = { good: 'bg-good/10 text-good', bad: 'bg-bad/10 text-bad', warn: 'bg-warn/10 text-warn', info: 'bg-info/10 text-info', gold: 'bg-gold/18 text-goldink', plain: 'bg-(--head) text-ink' }
+export type Tone = keyof typeof TONES
+/** A key figure. With nothing recorded yet it shows `none` and the one thing to do next (`action`). `lead` is the navy card. */
+export function StatCard({ icon: I, title, note, value, none, add, action, tone = 'plain', lead, onOpen, children }: { icon: Icon; title: string; note?: string; value?: ReactNode; none?: string; add?: ReactNode; action?: ReactNode; tone?: Tone; lead?: boolean; onOpen?: () => void; children?: ReactNode }) {
+  const head = <><span className={cn('grid size-10 shrink-0 place-items-center rounded-lg', TONES[tone])}><I size={20} strokeWidth={1.8} /></span><span className="min-w-0"><h2 className="truncate text-card font-semibold leading-snug">{title}</h2>{note && value && <span className="block truncate text-small leading-snug text-soft">{note}</span>}</span></>
   return (
-    <section aria-label={title} className="card flex min-w-0 flex-col rounded-lg border bg-surface p-5 shadow-card">
+    <section aria-label={title} className={cn('card flex min-w-0 flex-col rounded-lg border bg-surface p-5 text-ink shadow-card transition-[border-color] duration-200 hover:border-steel', lead && 'lead')}>
       <div className="flex items-center justify-between gap-2">
-        <button className="flex min-w-0 items-center gap-2.5 rounded-sm text-start hover:text-goldink" onClick={onOpen}><span className="grid size-8 shrink-0 place-items-center rounded-md bg-(--head) text-ink"><I size={18} strokeWidth={1.8} /></span><h2 className="truncate text-card font-semibold">{title}</h2></button>
-        {action}
+        {onOpen ? <button className="flex min-w-0 items-center gap-3 rounded-sm text-start hover:text-goldink" onClick={onOpen}>{head}</button> : <div className="flex min-w-0 items-center gap-3">{head}</div>}
+        {value ? add : null}
       </div>
-      {value ? <div className="mt-3">{note && <p className="text-small text-soft">{note}</p>}{value}</div> : <p className="mb-2 mt-3 text-[13.5px] text-soft">{none}</p>}
-      {children && <div className="mt-auto pt-3">{children}</div>}
+      {value ? <div className="mt-4">{value}</div> : <div className="flex flex-1 flex-col items-center justify-center gap-3 px-2 pb-1 pt-5 text-center"><p className="text-[13.5px] leading-relaxed text-soft">{none}</p>{action}</div>}
+      {!!value && children && <div className="mt-auto pt-3">{children}</div>}
     </section>
   )
 }

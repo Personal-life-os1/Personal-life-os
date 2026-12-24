@@ -50,6 +50,12 @@
   --c1: #4a8fc7; --c2: #b08a3e; --c3: #9277c4; --c4: #6aa84b; --c5: #a9609b; --c0: #6b7f99;
   color-scheme: dark;
 }
+/* The leading card is navy in both themes; its text and lines follow from these tokens. */
+.lead {
+  --surface: #14263f; --raised: #1e3654; --head: #1e3654; --line: #2f4767; --steel: #5b6f8b; --ink: #f5f4ef; --soft: #b6c1cd; --goldink: #d6bb80; --warn: #e2b766; --bad: #f0958f;
+  border-color: #14263f;
+}
+.dark .lead { --surface: #1b3050; --raised: #263f63; --head: #263f63; --line: #38527a; border-color: #b79552; }
 @layer base {
   * { border-color: var(--line); }
   html, body, #root { height: 100%; }

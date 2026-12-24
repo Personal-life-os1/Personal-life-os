@@ -43,9 +43,9 @@ export function Card({ title, action, children, className, body }: { title?: Rea
     </section>
   )
 }
-export const Money = ({ v, cur, sign, className }: { v?: number | null; cur: string; sign?: boolean; className?: string }) => (
+export const Money = ({ v, cur, sign, code = true, className }: { v?: number | null; cur: string; sign?: boolean; code?: boolean; className?: string }) => (
   <span className={cn('num', sign && v ? (v > 0 ? 'text-good' : 'text-bad') : '', className)}>
-    {sign && v && v > 0 ? '+' : ''}{money(v, cur)}<span className="ms-1 text-[max(0.62em,11px)] font-normal text-soft">{cur}</span>
+    {sign && v && v > 0 ? '+' : ''}{money(v, cur)}{code && <span className="ms-1 text-[max(0.62em,11px)] font-normal text-soft">{cur}</span>}
   </span>
 )
 export type Tone = 'plain' | 'good' | 'bad' | 'warn' | 'info' | 'gold'

@@ -97,34 +97,45 @@ function useTx(extra: Row) {
   return { data, bar, args, filtered: !!(q || from || to || account || category) }
 }
 
-/** One figure repeated in the user's other chosen currencies. */
+/** The same figure in the user's other chosen currencies, side by side. */
 function Also({ items, k }: { items: Row[]; k: string }) {
   const { openForm } = useApp()
-  return <>{items.map((x) => x.missing
-    ? <button key={x.currency} className="block text-[13px] text-warn underline-offset-4 hover:underline" onClick={() => openForm('rate', { currency: x.missing })}>{t('Enter the {c} rate', { c: x.currency })}</button>
-    : <p key={x.currency} className="text-[14px] font-medium leading-relaxed text-soft"><Money v={x[k]} cur={x.currency} /></p>)}</>
+  if (!items.length) return null
+  return (
+    <div className={cn('mt-3 grid divide-x rounded-md bg-raised py-2', items.length > 1 && 'grid-cols-2')}>{items.map((x) => (
+      <div key={x.currency} className="min-w-0 px-3"><p className="text-[11px] font-medium leading-snug text-soft">{x.currency}</p>{x.missing
+        ? <button className="max-w-full truncate text-[13px] font-medium text-warn underline-offset-4 hover:underline" onClick={() => openForm('rate', { currency: x.missing })}>{t('Enter the {c} rate', { c: x.currency })}</button>
+        : <p className="truncate text-[14px] font-semibold leading-snug"><Money v={x[k]} cur={x.currency} code={false} /></p>}</div>
+    ))}</div>
+  )
 }
 
 /** Six key figures, each on its own. Nothing here is subtracted from anything else. */
 export function SummaryCards() {
   const { go, openForm } = useApp()
   const { data: p, error } = useData('parts', periods())
+  const { data: debts } = useData('debts.total', { direction: 'owe' })
   if (error) return <RateProblem error={error} />
-  if (!p) return <div className="mb-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map((i) => <Loading key={i} className="h-44" />)}</div>
+  if (!p) return <div className="mb-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{[1, 2, 3, 4, 5, 6].map((i) => <Loading key={i} className="h-48" />)}</div>
   const c = p.currency, u = p.unset[0]
-  const L = ({ k, v, to }: { k: string; v: number; to: string }) => <button className="flex w-full justify-between gap-3 border-t py-1.5 text-start text-small hover:text-goldink" onClick={() => go(to)}><span className="text-soft">{k}</span><Money v={v} cur={c} /></button>
-  const Fig = ({ k }: { k: string }) => <><p className="text-figure font-semibold leading-tight"><Money v={p[k]} cur={c} /></p><Also items={p.also} k={k} /></>
-  const add = (label: string, form: string) => <Button size="icon" aria-label={label} title={label} onClick={() => openForm(form)}><Plus size={16} /></Button>
+  const L = ({ k, v, to }: { k: string; v: number; to: string }) => <button className="flex w-full items-baseline justify-between gap-3 rounded-sm text-start text-small hover:text-goldink" onClick={() => go(to)}><span className="text-soft">{k}</span><Money v={v} cur={c} className="font-medium" /></button>
+  const fig = (k: string) => <><p className="text-figure font-semibold leading-tight"><Money v={p[k]} cur={c} /></p><Also items={p.also} k={k} /></>
+  const acts = (label: string, form: string) => ({
+    add: <Button size="icon" aria-label={label} title={label} onClick={() => openForm(form)}><Plus size={16} /></Button>,
+    action: <Button size="sm" onClick={() => openForm(form)}><Plus size={15} />{label}</Button>,
+  })
+  const balance = u && <Button size="sm" v="gold" className="max-w-full" onClick={() => openForm('balance', { account_id: u.id, name: u.name, currency: u.currency })}><span className="truncate leading-normal">{t('Enter the balance of {name}', { name: u.name })}</span></Button>
+  const money = acts(t('New account or wallet'), 'account')
   return (
     <div className="mb-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-      <StatCard icon={Landmark} title={t('Possessions')} note={t('Everything you own')} value={p.own !== 0 && <Fig k="own" />} none={u ? t('Enter how much money you have now, and your property.') : t('You have not recorded what you own yet.')} action={add(t('New asset'), 'asset')} onOpen={() => go('assets')}>{p.own !== 0 && <L k={t('Property and things')} v={p.things} to="assets" />}</StatCard>
-      <StatCard icon={ArrowDownLeft} title={t('Income')} note={t('This month')} value={p.has_income && <Fig k="income_month" />} none={t('You have not recorded any income yet.')} action={add(t('New income'), 'income')} onOpen={() => go('income')}>{p.has_income && <L k={t('This year')} v={p.income_year} to="reports" />}</StatCard>
-      <StatCard icon={ArrowUpRight} title={t('Expenses')} note={t('This month')} value={p.has_expense && <Fig k="expense_month" />} none={t('You have not recorded any expenses yet.')} action={add(t('New expense'), 'expense')} onOpen={() => go('income')}>{p.has_expense && <L k={t('This year')} v={p.expense_year} to="reports" />}</StatCard>
-      <StatCard icon={HandCoins} title={t('Debts')} note={t('What you still owe')} value={p.has_debt && <Fig k="owed" />} none={t('You have no recorded debts.')} action={add(t('New debt or loan'), 'debt')} onOpen={() => go('debts')}>{p.has_debt && <L k={t('dir:lent')} v={p.lent} to="debts" />}</StatCard>
-      <StatCard icon={PiggyBank} title={t('Savings')} note={t('Set aside so far')} value={p.has_savings && <Fig k="savings" />} none={t('You have not set anything aside yet.')} action={add(t('New savings goal'), 'savings')} onOpen={() => go('savings')} />
-      <StatCard icon={Wallet} title={t('Available balance')} note={t('Money in accounts')} value={(p.money !== 0 || !u) && <Fig k="money" />} none={t('Enter how much money you have now.')} action={add(t('New account or wallet'), 'account')} onOpen={() => go('accounts')}>
-        {u && <Button size="sm" v="gold" className="max-w-full" onClick={() => openForm('balance', { account_id: u.id, name: u.name, currency: u.currency })}><span className="truncate leading-normal">{t('Enter the balance of {name}', { name: u.name })}</span></Button>}
+      <StatCard lead tone="gold" icon={Wallet} title={t('Available balance')} note={t('Money in accounts')} value={(p.money !== 0 || !u) && fig('money')} none={t('Enter how much money you have now.')} add={money.add} action={balance ?? money.action} onOpen={() => go('accounts')}>{balance}</StatCard>
+      <StatCard tone="good" icon={ArrowDownLeft} title={t('Income')} note={t('This month')} value={p.has_income && fig('income_month')} none={t('You have not recorded any income yet.')} {...acts(t('New income'), 'income')} onOpen={() => go('income')}><L k={t('This year')} v={p.income_year} to="reports" /></StatCard>
+      <StatCard tone="bad" icon={ArrowUpRight} title={t('Expenses')} note={t('This month')} value={p.has_expense && fig('expense_month')} none={t('You have not recorded any expenses yet.')} {...acts(t('New expense'), 'expense')} onOpen={() => go('income')}><L k={t('This year')} v={p.expense_year} to="reports" /></StatCard>
+      <StatCard tone="gold" icon={Landmark} title={t('Possessions')} note={t('Everything you own')} value={p.own !== 0 && fig('own')} none={u ? t('Enter how much money you have now, and your property.') : t('You have not recorded what you own yet.')} {...acts(t('New asset'), 'asset')} onOpen={() => go('assets')}><L k={t('Property and things')} v={p.things} to="assets" /></StatCard>
+      <StatCard tone="warn" icon={HandCoins} title={t('Debts')} note={t('What you still owe')} value={p.has_debt && fig('owed')} none={t('You have no recorded debts.')} {...acts(t('New debt or loan'), 'debt')} onOpen={() => go('debts')}>
+        <div className="space-y-2">{!!debts?.total && <><L k={t('Repaid')} v={debts.paid} to="debts" /><Progress label={t('Repaid')} pct={(debts.paid / debts.total) * 100} /></>}{(!debts?.total || p.lent !== 0) && <L k={t('dir:lent')} v={p.lent} to="debts" />}</div>
       </StatCard>
+      <StatCard tone="info" icon={PiggyBank} title={t('Savings')} note={t('Set aside so far')} value={p.has_savings && fig('savings')} none={t('You have not set anything aside yet.')} {...acts(t('New savings goal'), 'savings')} onOpen={() => go('savings')} />
     </div>
   )
 }
@@ -155,13 +166,13 @@ function Totals({ args, tab, filtered }: { args: Row; tab: string; filtered: boo
   const { data: s, error } = useData('tx.totals', args)
   if (error) return <RateProblem error={error} />
   if (!s) return null
-  const card = (k: 'income' | 'expense', title: string, icon: typeof Wallet, tone: string) => (
-    <StatCard key={k} icon={icon} title={title} note={filtered ? t('Total for the chosen filters') : t('Total of everything recorded')}
-      value={<><p className="text-figure font-semibold leading-tight"><Money v={s[k]} cur={s.currency} className={tone} /></p><Also items={s.also} k={k} /></>} />
+  const card = (k: 'income' | 'expense', title: string, icon: typeof Wallet, tone: 'good' | 'bad') => (
+    <StatCard key={k} tone={tone} icon={icon} title={title} note={filtered ? t('Total for the chosen filters') : t('Total of everything recorded')}
+      value={<><p className="text-figure font-semibold leading-tight"><Money v={s[k]} cur={s.currency} className={tone === 'good' ? 'text-good' : 'text-bad'} /></p><Also items={s.also} k={k} /></>} />
   )
   return <div className="mb-5 grid gap-5 sm:grid-cols-2">
-    {tab !== 'expense' && card('income', t('Total income'), ArrowDownLeft, 'text-good')}
-    {tab !== 'income' && card('expense', t('Total expenses'), ArrowUpRight, 'text-bad')}
+    {tab !== 'expense' && card('income', t('Total income'), ArrowDownLeft, 'good')}
+    {tab !== 'income' && card('expense', t('Total expenses'), ArrowUpRight, 'bad')}
   </div>
 }
 
@@ -196,7 +207,7 @@ export function Accounts() {
   return (
     <>
       <PageHead title={t('nav:accounts')}><Button onClick={() => openForm('transfer')}><ArrowLeftRight size={16} />{t('New transfer')}</Button><Button v="primary" onClick={() => openForm('account')}><Plus size={16} />{t('New account or wallet')}</Button></PageHead>
-      {!!live.length && <div className="mb-5 max-w-sm"><StatCard icon={Wallet} title={t('Total balance')} value={<p className="text-figure font-semibold leading-tight"><Money v={total} cur={ref.reporting} /></p>} /></div>}
+      {!!live.length && <div className="mb-5 max-w-sm"><StatCard tone="gold" icon={Wallet} title={t('Total balance')} value={<p className="text-figure font-semibold leading-tight"><Money v={total} cur={ref.reporting} /></p>} /></div>}
       <Card><DataTable name="accounts" title={t('Accounts')} rows={ref.accounts} onRow={setOpen} empty={<Empty text={t('Start by adding an account or wallet.')} action={t('New account or wallet')} onAction={() => openForm('account')} />} cols={[
         { key: 'name', label: t('Name'), text: (a) => a.name, render: (a) => <span className={cn('font-medium', focus === a.id && 'text-goldink')}>{a.name} {!!a.archived && <StatusBadge status="inactive">{t('Archived')}</StatusBadge>}</span> }, { key: 'type', label: t('Type'), render: (a) => t('acc:' + a.type) }, { key: 'institution', label: t('Bank or provider') },
         { key: 'balance_minor', label: t('Balance'), end: true, money: (a) => [a.balance_minor, a.currency], render: (a) => (a.unset ? <Button size="sm" v="gold" onClick={(e) => { e.stopPropagation(); setBalance(a) }}>{t('Enter current balance')}</Button> : <Money v={a.balance_minor} cur={a.currency} className={cn('font-semibold', a.balance_minor < 0 && 'text-bad')} />) },
