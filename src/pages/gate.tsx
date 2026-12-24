@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { APP_NAME, Emblem } from '../components/brand'
 import { Button, Select } from '../components/ui'
 import { call, pickOpen, type Row } from '../lib/api'
 import { digits } from '../lib/format'
@@ -7,10 +8,6 @@ import { langDefaults, prefs, setPrefs, type Lang } from '../lib/prefs'
 import { verseFor } from '../lib/verses'
 import { langs, RecoveryCode } from './system'
 
-/** Original mark: a ledger page meeting a compass point. */
-export const Emblem = ({ size = 40 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="8" fill="#1d3557" stroke="#b79552" strokeWidth="1.5" /><path d="M20 8 24 20 20 32 16 20Z" fill="#b79552" /><path d="M8 20h6M26 20h6" stroke="#f5f4ef" strokeWidth="2" strokeLinecap="round" /></svg>
-)
 const CUR = ['AFN', 'SAR', 'USD', 'EUR', 'GBP', 'AED', 'PKR', 'IRR', 'INR', 'TRY', 'CNY', 'QAR', 'KWD', 'BHD', 'OMR']
 const NAMES: Record<string, string> = { AFN: 'Afghan afghani', SAR: 'Saudi riyal', USD: 'US dollar', EUR: 'Euro', GBP: 'British pound', AED: 'UAE dirham', PKR: 'Pakistani rupee', IRR: 'Iranian rial', INR: 'Indian rupee', TRY: 'Turkish lira', CNY: 'Chinese yuan', QAR: 'Qatari riyal', KWD: 'Kuwaiti dinar', BHD: 'Bahraini dinar', OMR: 'Omani rial' }
 
@@ -64,7 +61,7 @@ export function Gate({ status, onOpen }: { status: Row; onOpen: () => void }) {
   if (status.fatal) return <div className="grid h-full place-items-center p-8 text-center"><p className="text-bad">{errText(status.fatal)}</p></div>
   return (
     <div className="grid h-full lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <aside className="hidden flex-col min-w-0 justify-between bg-navy p-12 text-ivory lg:flex"><div className="flex items-center gap-4"><Emblem size={46} /><p dir="ltr" className="text-xl font-semibold">Personal Life OS</p></div>
+      <aside className="hidden flex-col min-w-0 justify-between bg-navy p-12 text-ivory lg:flex"><div className="flex items-center gap-4"><Emblem size={64} /><div><p lang="ar" className="text-[1.7rem] font-semibold leading-snug text-white">{APP_NAME}</p><p className="mt-1 text-gold">{t('Self-accounting, for a good life')}</p></div></div>
         <Verse />
         <p className="max-w-sm text-[#abb8c6]">{t('Everything is stored encrypted on this computer and works without the internet.')}</p></aside>
       <div className="flex flex-col overflow-y-auto p-8"><div className="flex justify-end"><div className="w-36"><Select label={t('Language')} value={prefs.language} onChange={(l) => setPrefs({ language: l as Lang, ...langDefaults[l as Lang] })} options={langs} /></div></div>

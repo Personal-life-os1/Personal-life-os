@@ -15,7 +15,8 @@ import { AppProvider, emptyRef, loadRef, refresh, useApp, useData, type Ref } fr
 import { Dashboard, NotificationItem, noteLevel, noteText } from './pages/dashboard'
 import { Accounts, Assets, Commitments, Debts, FinanceCenter, IncomeExpenses, MultiCurrency, periods, Reports, SavingsBudget, Transfers } from './pages/finance'
 import { CalendarPage, Documents, GoalsHabits, Notes, pageOf, PersonalLife, Tasks } from './pages/life'
-import { Gate, Emblem } from './pages/gate'
+import { APP_NAME, Emblem } from './components/brand'
+import { Gate } from './pages/gate'
 import { SecurityBackup, Settings } from './pages/system'
 
 const NAV: { id: string; icon: Icon; child?: boolean }[] = [
@@ -147,7 +148,7 @@ function Background({ onLock }: { onLock: () => void }) {
         if (r.posted) toast(t('{n} recurring items recorded', { n: r.posted }))
         if (r.problem) toast(t('Some recurring items could not be recorded. Check exchange rates and accounts.'), true)
         if (r.backup_error) toast(t('The backup folder is not available, so the backup was saved on this computer.'), true)
-        for (const n of r.new.slice(0, 5)) void osNotify('Personal Life OS', noteText(n))
+        for (const n of r.new.slice(0, 5)) void osNotify(APP_NAME, noteText(n))
         if (r.cloud_pending) void call('cloud.sync').then((x) => x.uploaded && refresh()).catch(() => {})
       } catch { /* locked meanwhile */ }
     }
@@ -169,7 +170,7 @@ function Background({ onLock }: { onLock: () => void }) {
 function Sidebar({ page, go, open }: { page: string; go: (p: string) => void; open: boolean }) {
   return (
     <nav aria-label={t('Main menu')} className={cn('noprint flex shrink-0 flex-col bg-navy text-white transition-[width] duration-200 dark:border-e', open ? 'w-60' : 'w-16')}>
-      <div className={cn('flex h-15 shrink-0 items-center gap-3 border-b border-white/10', open ? 'px-5' : 'justify-center')}><Emblem size={32} />{open && <p dir="ltr" className="text-[15px] font-semibold tracking-tight">Personal Life OS</p>}</div>
+      <div className={cn('flex h-15 shrink-0 items-center gap-3 border-b border-white/10', open ? 'px-5' : 'justify-center')}><Emblem size={32} />{open && <p lang="ar" className="text-[18px] font-semibold tracking-tight">{APP_NAME}</p>}</div>
       <ul className={cn('min-h-0 flex-1 space-y-0.5 overflow-y-auto py-3 [scrollbar-color:#ffffff33_transparent] [scrollbar-width:thin]', open ? 'px-3' : 'px-2')}>
         {NAV.map((n) => { const on = page === n.id, l = t('nav:' + n.id); return (
           <li key={n.id} className={cn(!n.child && 'pt-1')}><button aria-current={on ? 'page' : undefined} aria-label={l} title={open ? undefined : l} onClick={() => go(n.id)}
@@ -214,7 +215,7 @@ function TopBar({ onLock, open, fold }: { onLock: () => void; open: boolean; fol
   )
 }
 const Footer = ({ version }: { version: string }) => (
-  <footer className="noprint mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t pt-4 text-small text-soft"><span className="flex items-center gap-2"><ShieldCheck size={15} />{t('Your records are encrypted on this computer.')}</span><bdi dir="ltr">Personal Life OS {version}</bdi></footer>
+  <footer className="noprint mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t pt-4 text-small text-soft"><span className="flex items-center gap-2"><ShieldCheck size={15} />{t('Your records are encrypted on this computer.')}</span><span>{APP_NAME} <bdi>{version}</bdi></span></footer>
 )
 function Notifications() {
   const { go, run } = useApp()

@@ -1,4 +1,6 @@
-# Personal Life OS
+# محاسبة النفس (Personal Life OS)
+
+The name shown in the application is محاسبة النفس. The installed file, its identifier and this repository keep the original name, so updates and existing data are not disturbed.
 
 Your data. Your control. Your life. An offline desktop application for finances, planning, documents and records, in Pashto, Arabic and English.
 
