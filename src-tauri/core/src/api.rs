@@ -212,8 +212,8 @@ impl App {
                 audit(&o.c, "recovery_code", "session", 0, "")?;
                 return Ok(json!({ "recovery_code": code }));
             }
-            "report.xlsx" => {
-                let b = reports::xlsx(&o.c, a)?;
+            "report.xlsx" | "table.xlsx" => {
+                let b = if cmd == "report.xlsx" { reports::xlsx(&o.c, a)? } else { reports::table_xlsx(a)? };
                 audit(&o.c, "export", "report", 0, "xlsx")?;
                 return match a.os("path") {
                     Some(p) => { fs::write(p, b)?; Ok(json!({})) }

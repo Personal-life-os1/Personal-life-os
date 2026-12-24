@@ -8,7 +8,7 @@ import { langs, RecoveryCode } from './system'
 
 /** Original mark: a ledger page meeting a compass point. */
 export const Emblem = ({ size = 40 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="8" fill="#20394d" stroke="#c6a45c" strokeWidth="1.5" /><path d="M20 8 24 20 20 32 16 20Z" fill="#c6a45c" /><path d="M8 20h6M26 20h6" stroke="#f4f1e9" strokeWidth="2" strokeLinecap="round" /></svg>
+  <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="8" fill="#1d3557" stroke="#b79552" strokeWidth="1.5" /><path d="M20 8 24 20 20 32 16 20Z" fill="#b79552" /><path d="M8 20h6M26 20h6" stroke="#f5f4ef" strokeWidth="2" strokeLinecap="round" /></svg>
 )
 const CUR = ['AFN', 'SAR', 'USD', 'EUR', 'GBP', 'AED', 'PKR', 'IRR', 'INR', 'TRY', 'CNY', 'QAR', 'KWD', 'BHD', 'OMR']
 const NAMES: Record<string, string> = { AFN: 'Afghan afghani', SAR: 'Saudi riyal', USD: 'US dollar', EUR: 'Euro', GBP: 'British pound', AED: 'UAE dirham', PKR: 'Pakistani rupee', IRR: 'Iranian rial', INR: 'Indian rupee', TRY: 'Turkish lira', CNY: 'Chinese yuan', QAR: 'Qatari riyal', KWD: 'Kuwaiti dinar', BHD: 'Bahraini dinar', OMR: 'Omani rial' }
@@ -38,12 +38,12 @@ export function Gate({ status, onOpen }: { status: Row; onOpen: () => void }) {
   if (status.fatal) return <div className="grid h-full place-items-center p-8 text-center"><p className="text-bad">{errText(status.fatal)}</p></div>
   return (
     <div className="grid h-full lg:grid-cols-[5fr_6fr]">
-      <aside className="hidden flex-col justify-between bg-navy p-12 text-ivory lg:flex"><div className="flex items-center gap-4"><Emblem size={46} /><p dir="ltr" className="font-display text-xl font-semibold">Personal Life OS</p></div>
-        <p className="font-display text-[2.7rem] font-semibold leading-[1.45] text-white">{t('Your data.')}<br />{t('Your control.')}<br /><span className="text-gold">{t('Your life.')}</span></p>
-        <p className="max-w-sm text-[#aebcc2]">{t('Everything is stored encrypted on this computer and works without the internet.')}</p></aside>
+      <aside className="hidden flex-col justify-between bg-navy p-12 text-ivory lg:flex"><div className="flex items-center gap-4"><Emblem size={46} /><p dir="ltr" className="text-xl font-semibold">Personal Life OS</p></div>
+        <p className="text-[2.3rem] font-semibold leading-[1.45] text-white">{t('Your data.')}<br />{t('Your control.')}<br /><span className="text-gold">{t('Your life.')}</span></p>
+        <p className="max-w-sm text-[#abb8c6]">{t('Everything is stored encrypted on this computer and works without the internet.')}</p></aside>
       <div className="flex flex-col overflow-y-auto p-8"><div className="flex justify-end"><div className="w-36"><Select label={t('Language')} value={prefs.language} onChange={(l) => setPrefs({ language: l as Lang, ...langDefaults[l as Lang] })} options={langs} /></div></div>
         <form className="m-auto w-full max-w-sm space-y-4 py-8" onSubmit={(e) => { e.preventDefault(); void go() }}>
-          <h1 className="font-display text-3xl font-semibold leading-snug">{title}</h1>
+          <h1 className="text-2xl font-semibold leading-snug">{title}</h1>
           {mode === 'setup' && <><label className="block text-sm font-medium text-soft">{t('Your name')}<input id="g-name" dir="auto" autoFocus className="input mt-1" value={v.name} onChange={(e) => set('name', e.target.value)} /></label>
             <div><label htmlFor="g-currency" className="mb-1 block text-sm font-medium text-soft">{t('Main currency')}</label><Select id="g-currency" value={v.currency} onChange={(c) => set('currency', c)} options={CUR.map((c) => ({ value: c, label: `${c} | ${t(NAMES[c])}` }))} /><p className="mt-1 text-xs text-soft">{t('The ledger is kept in this currency and it cannot be changed later. You can use any other currencies too.')}</p></div></>}
           {mode === 'restore' && <div><p className="mb-1 text-sm font-medium text-soft">{t('Backup file')}</p><Button className="w-full" onClick={async () => { const p = await pickOpen({ ext: 'plosbackup' }); if (p) set('path', p) }}><span dir="ltr" className="truncate">{v.path ? v.path.split(/[\\/]/).pop() : t('Choose a file')}</span></Button></div>}

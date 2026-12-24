@@ -4,7 +4,7 @@ test.describe.configure({ mode: 'serial' })
 let page: Page
 let recovery = ''
 const problems: string[] = []
-const nav = (n: string) => page.getByRole('navigation').getByRole('button', { name: n, exact: true }).click()
+const nav = (n: string) => page.getByRole('navigation', { name: 'Main menu' }).getByRole('button', { name: n, exact: true }).click()
 const main = () => page.getByRole('main')
 const dialog = () => page.getByRole('dialog')
 const save = async () => { await dialog().getByRole('button', { name: 'Save', exact: true }).click(); await expect(dialog()).toHaveCount(0) }
@@ -14,7 +14,7 @@ const iso = (n = 0) => { const d = new Date(Date.now() + n * 864e5); return `${d
 const engine = (cmd: string, args = {}) => page.evaluate(async ([c, a]) => (await fetch('/__engine', { method: 'POST', body: JSON.stringify({ cmd: c, args: a }) })).json(), [cmd, args] as const)
 
 test.beforeAll(async ({ browser }) => {
-  page = await browser.newPage()
+  page = await (await browser.newContext()).newPage()
   page.on('pageerror', (e) => problems.push(String(e)))
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('400 (Bad Request)')) problems.push(m.text()) })
 })
@@ -75,6 +75,7 @@ test('accounts, income, expense and transfer reach the dashboard', async () => {
   await save()
   await nav('Dashboard')
   const part = (n: string) => main().getByRole('region', { name: n, exact: true })
+  await expect(part('Available balance')).toContainText('16,750.25')
   await expect(part('Possessions')).toContainText('16,750.25') // 10000.50 + 8000 - 1250.25
   await expect(part('Income')).toContainText('8,000.00')
   await expect(part('Expenses')).toContainText('1,250.25') // the transfer is not an expense
@@ -301,18 +302,75 @@ test('every page works in all three languages without overflow', async () => {
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('lang', lang)
     await expect(page.getByRole('navigation').getByRole('button', { name: names[lang] })).toBeVisible()
-    const n = await page.getByRole('navigation').getByRole('button').count()
+    const n = await page.getByRole('navigation', { name: /Main menu|اصلي غورنۍ|القائمة الرئيسية/ }).getByRole('button').count()
     expect(n).toBe(19)
     for (let i = 0; i < n; i++) {
-      await page.getByRole('navigation').getByRole('button').nth(i).click()
+      await page.getByRole('navigation', { name: /Main menu|اصلي غورنۍ|القائمة الرئيسية/ }).getByRole('button').nth(i).click()
       await page.waitForTimeout(250)
       await expect(main().getByRole('heading', { level: 1 })).toBeVisible()
       const o = await main().evaluate((m) => m.scrollWidth - m.clientWidth)
       expect(o, `${lang} page ${i}`).toBeLessThanOrEqual(1)
-      if (lang !== 'en') expect(await main().innerText(), `${lang} page ${i}`).not.toMatch(/\b(nav|err|act|ent|note|tx):/)
+      if (lang !== 'en') expect(await main().innerText(), `${lang} page ${i}`).not.toMatch(/\b(nav|err|act|ent|note|tx|desc|dir|acc|st):/)
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${lang}-${String(i).padStart(2, '0')}.png` })
     }
   }
+})
+test('no accessibility violations on any page, in either theme', async () => {
+  const { default: Axe } = await import('@axe-core/playwright')
+  for (const theme of ['light', 'dark']) {
+    await engine('settings.set', { theme, language: 'ps' })
+    await page.reload()
+    for (let i = 0; i < 19; i++) {
+      await page.getByRole('navigation', { name: 'اصلي غورنۍ' }).getByRole('button').nth(i).click()
+      await page.waitForTimeout(350)
+      const r = await new Axe({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+      expect.soft(r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.html.slice(0, 160) + ' | ' + (n.any[0]?.message ?? '')).join('\n   ')}`), `${theme} page ${i}`).toEqual([])
+    }
+  }
+  await engine('settings.set', { theme: 'light', language: 'en', calendar: 'gregorian', numerals: 'latin', week_start: '1' })
+  await page.reload()
+})
+test('fits a tablet and a small laptop, with a folding menu', async () => {
+  for (const [w, h] of [[820, 1180], [1024, 768], [1280, 800]] as const) {
+    await page.setViewportSize({ width: w, height: h })
+    await page.reload()
+    await expect(page.getByRole('button', { name: w < 1180 ? 'Expand the menu' : 'Collapse the menu' })).toBeVisible()
+    for (let i = 0; i < 19; i++) {
+      await page.getByRole('navigation', { name: 'Main menu' }).getByRole('button').nth(i).click()
+      await page.waitForTimeout(200)
+      expect(await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...['header', 'main'].map((x) => { const e = document.querySelector(x)!; return e.scrollWidth - e.clientWidth })]), `${w} page ${i}`).toEqual([0, 0, 0])
+      if (process.env.SHOTS && w === 820 && i < 3) await page.screenshot({ path: `${process.env.SHOTS}/tab-${i}.png` })
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByRole('button', { name: 'Collapse the menu' }).click()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Expand the menu' })).toBeVisible() // remembered
+  await page.getByRole('button', { name: 'Expand the menu' }).click()
+})
+test('language, theme, columns, paging and export', async () => {
+  await page.getByRole('button', { name: 'Language' }).click()
+  await page.getByRole('menuitem', { name: 'العربية' }).click()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await page.getByRole('button', { name: 'اللغة' }).click()
+  await page.getByRole('menuitem', { name: 'English' }).click()
+  await page.getByRole('button', { name: 'Theme' }).click()
+  await page.getByRole('menuitem', { name: 'Dark' }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await page.getByRole('button', { name: 'Theme' }).click()
+  await page.getByRole('menuitem', { name: 'Light' }).click()
+  const acc = (await engine('accounts'))[0].id, cat = (await engine('list', { entity: 'categories' })).find((c: any) => c.name === 'Health').id
+  for (let i = 0; i < 30; i++) await engine('save', { entity: 'transactions', kind: 'expense', date: '2020-01-05', account_id: acc, category_id: cat, amount: '1', description: `old ${i}` })
+  await nav('Transfers'); await nav('Finance Center')
+  await main().getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(main().getByRole('row', { name: /old 0/ })).toBeVisible()
+  await main().getByRole('button', { name: 'Columns' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Category' }).click()
+  await page.keyboard.press('Escape')
+  await expect(main().getByRole('columnheader', { name: 'Category' })).toHaveCount(0)
+  const d = page.waitForEvent('download')
+  await main().getByRole('button', { name: 'Export' }).click()
+  expect((await d).suggestedFilename()).toBe('PLOS-transactions.xlsx')
 })
 test('dark theme applies to every surface', async () => {
   await engine('settings.set', { theme: 'dark', language: 'ps', calendar: 'shamsi', numerals: 'local', week_start: '6' })
@@ -342,7 +400,7 @@ test('a chosen font is used for Pashto text, sized to fit', async () => {
   await page.reload()
   await expect.poll(() => page.evaluate(() => [...document.fonts].some((f) => f.family.includes('PLOS Script') && f.status === 'loaded'))).toBe(true)
   for (let i = 0; i < 19; i++) {
-    await page.getByRole('navigation').getByRole('button').nth(i).click()
+    await page.getByRole('navigation', { name: /Main menu|اصلي غورنۍ|القائمة الرئيسية/ }).getByRole('button').nth(i).click()
     await page.waitForTimeout(250)
     expect(await main().evaluate((m) => m.scrollWidth - m.clientWidth), `page ${i}`).toBeLessThanOrEqual(1)
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/font-${String(i).padStart(2, '0')}.png` })
@@ -353,18 +411,18 @@ test('a chosen font is used for Pashto text, sized to fit', async () => {
   await page.reload()
 })
 test('lock, wrong password, recovery', async () => {
-  await page.getByRole('button', { name: 'Lock' }).click()
+  await page.getByRole('button', { name: 'Profile' }).click(); await page.getByRole('menuitem', { name: 'Lock' }).click()
   await page.locator('#g-password').fill('nope-nope')
   await page.getByRole('button', { name: 'Unlock' }).click()
   await expect(page.getByRole('alert')).toHaveText('Wrong password')
   await page.locator('#g-password').fill('office-1')
   await page.getByRole('button', { name: 'Unlock' }).click()
-  await expect(page.getByRole('navigation')).toBeVisible()
-  await page.getByRole('button', { name: 'Lock' }).click()
+  await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible()
+  await page.getByRole('button', { name: 'Profile' }).click(); await page.getByRole('menuitem', { name: 'Lock' }).click()
   await page.getByRole('button', { name: 'Forgot your password?' }).click()
   await page.locator('#g-code').fill(recovery)
   await page.locator('#g-password').fill('brand-new')
   await page.locator('#g-again').fill('brand-new')
   await page.getByRole('button', { name: 'Continue' }).click()
-  await expect(page.getByRole('navigation')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible()
 })

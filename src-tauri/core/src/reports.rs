@@ -76,13 +76,21 @@ pub fn budgets(c: &Connection, month: &Value, year: &Value) -> R<Vec<Value>> {
 
 fn trend(c: &Connection, periods: &[Value], rep: &str) -> R<Vec<Value>> {
     let t = today();
+    let acc = accounts(c)?;
+    let unset: Vec<&Value> = acc.as_array().unwrap().iter().filter(|x| x.b("unset")).collect();
     let mut out = vec![];
     for p in periods {
         let (f, to) = range(p)?;
         let fl = flows(c, &f, &to, rep)?;
         let (pos, sa) = position(c, &to.clone().min(t.clone()), rep)?;
         let (i, x) = (total(&fl, "income"), total(&fl, "expense"));
-        out.push(json!({"key": p["key"], "from": f, "to": to, "income": i, "expense": x, "net": i - x, "savings": pos.savings + sa, "debts": pos.owed, "net_worth": pos.net()}));
+        let end = to.clone().min(t.clone());
+        let mut own = pos.accounts + pos.savings + pos.assets;
+        for u in &unset {
+            let b = scalar(c, "SELECT SUM(amount_minor) FROM v_entries WHERE owner_type='account' AND owner_id=?1 AND date<=?2", &[&u.i("id")?, &end])?;
+            own -= exchange(c, b, &u.s("currency")?, rep, &end)?;
+        }
+        out.push(json!({"own": own, "key": p["key"], "from": f, "to": to, "income": i, "expense": x, "net": i - x, "savings": pos.savings + sa, "debts": pos.owed, "net_worth": pos.net()}));
     }
     Ok(out)
 }
@@ -107,7 +115,7 @@ pub fn also(c: &Connection, f: impl Fn(&str) -> R<Value>) -> R<Vec<Value>> {
 fn parts_in(c: &Connection, a: &Value, rep: &str) -> R<Value> {
     let sums = |p: &Value| -> R<(i64, i64)> { let (f, t) = range(p)?; let m = flows(c, &f, &t, rep)?; Ok((total(&m, "income"), total(&m, "expense"))) };
     let ((im, xm), (iy, xy)) = (sums(&a["month"])?, sums(&a["year"])?);
-    let (p, _) = position(c, &today(), rep)?;
+    let (p, sa) = position(c, &today(), rep)?;
     let acc = accounts(c)?;
     let unset: Vec<&Value> = acc.as_array().unwrap().iter().filter(|x| x.b("unset")).collect();
     // An account still waiting for its real balance says nothing about what is owned.
@@ -115,10 +123,11 @@ fn parts_in(c: &Connection, a: &Value, rep: &str) -> R<Value> {
     let any = |sql: &str| scalar(c, sql, &[]).map(|n| n > 0);
     Ok(json!({
         "currency": rep, "income_month": im, "income_year": iy, "expense_month": xm, "expense_year": xy, "owed": p.owed, "lent": p.lent,
-        "money": money, "goals": p.savings, "things": p.assets, "own": money + p.savings + p.assets,
+        "money": money, "goals": p.savings, "savings": p.savings + sa, "things": p.assets, "own": money + p.savings + p.assets,
         "unset": unset.iter().map(|x| json!({"id": x["id"], "name": x["name"], "currency": x["currency"]})).collect::<Vec<_>>(),
         "has_income": any("SELECT COUNT(*) FROM v_entries WHERE owner_type='category' AND class='income'")?,
         "has_expense": any("SELECT COUNT(*) FROM v_entries WHERE owner_type='category' AND class='expense'")?,
+        "has_savings": any("SELECT COUNT(*) FROM v_entries v WHERE owner_type='savings' OR (owner_type='account' AND owner_id IN(SELECT id FROM accounts WHERE type='savings'))")?,
         "has_debt": any("SELECT COUNT(*) FROM v_entries WHERE owner_type='debt'")?,
     }))
 }
@@ -180,6 +189,35 @@ pub fn report(c: &Connection, a: &Value) -> R<Value> {
     }))
 }
 
+/// Any table on screen as an Excel sheet. arguments: title, heads, rows (text or numbers), rtl
+pub fn table_xlsx(a: &Value) -> R<Vec<u8>> {
+    let x = |e: XlsxError| ed("FILE", e);
+    let mut s = Worksheet::new();
+    let name: String = a.s("title")?.chars().filter(|c| !"[]:*?/\\'".contains(*c)).take(31).collect();
+    s.set_name(&name).map_err(x)?;
+    s.set_right_to_left(a.b("rtl"));
+    let head = Format::new().set_bold().set_font_color(Color::White).set_background_color(Color::RGB(0x14263F));
+    let number = Format::new().set_num_format("#,##0.00;[Red]-#,##0.00");
+    let none = vec![];
+    for (i, h) in a["heads"].as_array().unwrap_or(&none).iter().enumerate() {
+        s.write_with_format(0, i as u16, h.as_str().unwrap_or(""), &head).map_err(x)?;
+        s.set_column_width(i as u16, 20).map_err(x)?;
+    }
+    for (r, row) in a["rows"].as_array().unwrap_or(&none).iter().enumerate() {
+        for (i, v) in row.as_array().unwrap_or(&none).iter().enumerate() {
+            match v {
+                Value::Number(n) => s.write_with_format(r as u32 + 1, i as u16, n.as_f64().unwrap_or(0.0), &number).map_err(x)?,
+                // write_string never turns text into a formula
+                _ => s.write_string(r as u32 + 1, i as u16, v.as_str().unwrap_or("")).map_err(x)?,
+            };
+        }
+    }
+    s.set_freeze_panes(1, 0).map_err(x)?;
+    let mut wb = Workbook::new();
+    wb.push_worksheet(s);
+    wb.save_to_buffer().map_err(x)
+}
+
 /// Excel workbook of a report. `labels` maps English text to the interface language.
 pub fn xlsx(c: &Connection, a: &Value) -> R<Vec<u8>> {
     let l = |s: &str| a["labels"][s].as_str().unwrap_or(s).to_string();
@@ -189,8 +227,8 @@ pub fn xlsx(c: &Connection, a: &Value) -> R<Vec<u8>> {
     let dec = decimals(c, &rep)?;
     let x = |e: XlsxError| ed("FILE", e);
     let mut wb = Workbook::new();
-    let head = Format::new().set_bold().set_font_color(Color::White).set_background_color(Color::RGB(0x20394D)).set_align(FormatAlign::Center);
-    let title = Format::new().set_bold().set_font_size(16).set_font_color(Color::RGB(0x101B30));
+    let head = Format::new().set_bold().set_font_color(Color::White).set_background_color(Color::RGB(0x14263F)).set_align(FormatAlign::Center);
+    let title = Format::new().set_bold().set_font_size(16).set_font_color(Color::RGB(0x14263F));
     let bold = Format::new().set_bold();
     let num = |d: u32| Format::new().set_num_format(if d == 0 { "#,##0;[Red]-#,##0".to_string() } else { let z = "0".repeat(d as usize); format!("#,##0.{z};[Red]-#,##0.{z}") });
     let sheet = |name: &str, heads: &[String], widths: &[f64]| -> R<Worksheet> {

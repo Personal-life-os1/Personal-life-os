@@ -1,3 +1,4 @@
+import { CircleAlert, CircleCheck } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { call, type Row } from './api'
 import { setCurrencies } from './format'
@@ -77,9 +78,10 @@ export function AppProvider({ value, children }: { value: Omit<Ctx, 'run' | 'toa
       {ask && <ConfirmBox ask={ask} close={(v) => { ask.ok(v); setAsk(null) }} />}
       <div className="noprint pointer-events-none fixed inset-x-0 bottom-6 z-[70] flex flex-col items-center gap-2" role="status">
         {toasts.map((x) => (
-          <div key={x.id} className={`rise pointer-events-auto flex max-w-lg items-center gap-4 rounded-md px-4 py-2.5 shadow-xl ${x.bad ? 'bg-[#8f2f28] text-white' : 'border border-white/10 bg-navy text-ivory'}`}>
+          <div key={x.id} className={`rise pointer-events-auto flex max-w-lg items-center gap-3 rounded-md border bg-surface px-4 py-2.5 text-[13.5px] text-ink shadow-float ${x.bad ? 'border-bad/40' : ''}`}>
+            {x.bad ? <CircleAlert size={18} className="shrink-0 text-bad" /> : <CircleCheck size={18} className="shrink-0 text-good" />}
             <span>{x.text}</span>
-            {x.undo && <button className="font-semibold text-gold hover:underline" onClick={() => { x.undo!(); setToasts((y) => y.filter((z) => z.id !== x.id)) }}>{t('Undo')}</button>}
+            {x.undo && <button className="font-semibold text-goldink hover:underline" onClick={() => { x.undo!(); setToasts((y) => y.filter((z) => z.id !== x.id)) }}>{t('Undo')}</button>}
           </div>
         ))}
       </div>

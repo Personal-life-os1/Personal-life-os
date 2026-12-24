@@ -1,6 +1,6 @@
 export type Lang = 'ps' | 'ar' | 'en'
 export type Cal = 'shamsi' | 'hijri' | 'gregorian'
-export type Prefs = { language: Lang; theme: 'light' | 'dark' | 'system'; calendar: Cal; numerals: 'local' | 'latin'; week_start: number }
+export type Prefs = { language: Lang; theme: 'light' | 'dark' | 'system'; calendar: Cal; numerals: 'local' | 'latin'; week_start: number; sidebar?: 'open' | 'closed' }
 
 /** Defaults follow the language until the user chooses otherwise. */
 export const langDefaults: Record<Lang, Pick<Prefs, 'calendar' | 'numerals' | 'week_start'>> = {

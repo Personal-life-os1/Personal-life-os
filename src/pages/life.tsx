@@ -3,7 +3,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { Archive, ArchiveRestore, Bold, Check, Flame, Heading2, Italic, List, ListOrdered, MoreHorizontal, Paperclip, Pencil, Pin, Plus, Quote, Redo2, Strikethrough, Trash2, Trophy, Undo2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Attachments, DataTable, PageHead, SearchBox } from '../components/data'
-import { Badge, Button, Card, Empty, IconButton, Menu, Money, Next, Prev, Progress, Select, Tabs, cn, type Icon } from '../components/ui'
+import { StatusBadge, Badge, Button, Card, Empty, IconButton, Menu, Money, Next, Prev, Progress, Select, Tabs, cn, type Icon } from '../components/ui'
 import { call, type Row } from '../lib/api'
 import { addDays, addMonths, diffDays, fmtDate, fmtDay, fmtLong, monthEnd, monthStart, monthTitle, parts, today, weekday, weekdayName, weekOrder, weekStart } from '../lib/dates'
 import { digits, num } from '../lib/format'
@@ -70,14 +70,14 @@ export function CalendarPage() {
       <PageHead title={t('nav:calendar')}><Button v="primary" onClick={() => openForm('event', { date: mode === 'month' ? today() : at })}><Plus size={16} />{t('New appointment')}</Button></PageHead>
       <div className="mb-4 flex flex-wrap items-center gap-3"><Tabs value={mode} onChange={setMode} items={[{ value: 'day', label: t('Day') }, { value: 'week', label: t('Week') }, { value: 'month', label: t('Month') }]} />
         <span className="flex items-center gap-1"><Button size="icon" aria-label={t('Previous')} onClick={() => move(-1)}><Prev /></Button><Button size="icon" aria-label={t('Next')} onClick={() => move(1)}><Next /></Button><Button onClick={() => setAt(today())}>{t('Today')}</Button></span>
-        <h2 className="font-display text-xl font-semibold">{mode === 'day' ? fmtLong(at) : mode === 'week' ? `${fmtDate(a)} – ${fmtDate(b)}` : monthTitle(at)}</h2></div>
+        <h2 className="text-xl font-semibold">{mode === 'day' ? fmtLong(at) : mode === 'week' ? `${fmtDate(a)} – ${fmtDate(b)}` : monthTitle(at)}</h2></div>
       {mode === 'day' ? <Card>{on(at).length ? on(at).map((e, i) => <div key={i} className="flex items-center gap-2 border-b last:border-0"><div className="min-w-0 flex-1"><Item e={e} big /></div>{e.source === 'calendar_events' && <IconButton icon={Trash2} label={t('Delete')} onClick={() => remove('calendar_events', e.id, e.title)} />}</div>) : <Empty text={t('Nothing scheduled.')} />}</Card> : (
         <div className="card overflow-hidden rounded-lg border bg-surface shadow-card">
           <div className="grid grid-cols-7 border-b bg-raised text-center text-sm text-soft">{weekOrder().map((w) => <div key={w} className="truncate py-1.5">{weekdayName(w)}</div>)}</div>
           <div className="grid grid-cols-7">{days.map((d, i) => {
             const ev = on(d), out = mode === 'month' && parts(d).m !== parts(at).m, max = mode === 'month' ? 3 : 30
             return <div key={d} data-cell={d} onClick={() => { setAt(d); setMode('day') }} className={cn('min-w-0 cursor-pointer border-b p-1.5 hover:bg-raised/60', mode === 'month' ? 'min-h-26' : 'min-h-96', i % 7 !== 6 && 'border-e', out && 'bg-raised/70 text-soft')}>
-              <span className={cn('mb-0.5 inline-grid h-6.5 min-w-6.5 place-items-center rounded-full px-1 text-sm', d === today() && 'bg-gold font-bold text-navy')}>{digits(parts(d).d)}</span>
+              <span className={cn('mb-0.5 inline-grid h-6.5 min-w-6.5 place-items-center rounded-full px-1 text-sm', d === today() && 'bg-primary font-semibold text-onprimary')}>{digits(parts(d).d)}</span>
               {ev.slice(0, max).map((e, j) => <Item key={j} e={e} />)}{ev.length > max && <span className="px-1.5 text-xs text-soft">{t('{n} more', { n: ev.length - max })}</span>}
             </div>
           })}</div>
@@ -100,7 +100,7 @@ export function GoalsHabits() {
       <div className="mb-4"><Tabs value={tab} onChange={setTab} items={[{ value: 'goals', label: t('Active goals') }, { value: 'achieved', label: t('Achieved') }, { value: 'habits', label: t('Habits') }]} /></div>
       {tab !== 'habits' ? (goals && !act.length ? <Card><Empty text={tab === 'achieved' ? t('Goals you achieve are kept here.') : t('Write down what you are working toward and break it into milestones.')} action={tab === 'goals' ? t('New goal') : undefined} onAction={() => openForm('goal')} /></Card> : <div className="grid gap-4 xl:grid-cols-2">{act.map((g) => (
         <Card key={g.id} className={cn(focus === g.id && 'border-gold')} title={g.title} action={<Menu trigger={<IconButton icon={MoreHorizontal} label={t('Actions')} />} items={[{ label: g.achieved_at ? t('Reopen') : t('Mark as achieved'), icon: Trophy, run: () => ms({ op: 'achieve', goal_id: g.id }) }, { label: t('Edit'), icon: Pencil, run: () => openForm('goal', g) }, { label: t('Delete'), icon: Trash2, danger: true, run: () => remove('goals', g.id, g.title) }]} />}>
-          <p className="mb-3 flex flex-wrap gap-2"><Badge>{t('area:' + g.area)}</Badge><Badge>{t('hor:' + g.horizon)}</Badge>{g.achieved_at ? <Badge tone="good">{t('Achieved')} {fmtDate(g.achieved_at)}</Badge> : g.target_date && <Badge tone={g.target_date < today() ? 'bad' : 'plain'}>{fmtDate(g.target_date)}</Badge>}</p>
+          <p className="mb-3 flex flex-wrap gap-2"><Badge>{t('area:' + g.area)}</Badge><Badge>{t('hor:' + g.horizon)}</Badge>{g.achieved_at ? <StatusBadge status="paid">{t('Achieved')} {fmtDate(g.achieved_at)}</StatusBadge> : g.target_date && <Badge tone={g.target_date < today() ? 'bad' : 'plain'}>{fmtDate(g.target_date)}</Badge>}</p>
           <div className="mb-4 flex items-center gap-3"><div className="flex-1"><Progress label={g.title} pct={g.progress} /></div><b className="font-semibold">{num(g.progress)}%</b></div>
           {g.notes && <p className="mb-3 whitespace-pre-wrap text-soft" dir="auto">{g.notes}</p>}
           <ul>{g.milestones.map((m: Row) => <li key={m.id} className="group flex items-center gap-3 py-1"><CheckBox on={!!m.done_at} label={m.title} onClick={() => ms({ op: 'toggle', id: m.id })} /><span className={cn('flex-1', m.done_at && 'text-soft line-through')} dir="auto">{m.title}</span><IconButton icon={X} label={t('Delete')} onClick={() => ms({ op: 'delete', id: m.id })} /></li>)}</ul>
@@ -165,7 +165,7 @@ function NoteEditor({ n, onError, onDelete, onFlag }: { n: Row; onError: (x: any
   const c = () => ed.chain().focus()
   return (
     <div>
-      <div className="flex items-start gap-2"><input dir="auto" aria-label={t('Title')} className="min-w-0 flex-1 bg-transparent font-display text-2xl font-semibold outline-none" value={f.title} onChange={(e) => set('title', e.target.value)} />
+      <div className="flex items-start gap-2"><input dir="auto" aria-label={t('Title')} className="min-w-0 flex-1 bg-transparent text-2xl font-semibold outline-none" value={f.title} onChange={(e) => set('title', e.target.value)} />
         <span className="mt-2 whitespace-nowrap text-sm text-soft" role="status">{saved ? t('Saved') : t('Saving…')}</span><IconButton icon={Pin} label={n.pinned ? t('Unpin') : t('Pin')} className={n.pinned ? 'text-goldink' : ''} onClick={() => onFlag({ pinned: !n.pinned })} /><IconButton icon={n.archived ? ArchiveRestore : Archive} label={n.archived ? t('Move out of archive') : t('Archive')} onClick={() => onFlag({ archived: !n.archived })} /><IconButton icon={Trash2} label={t('Delete')} onClick={onDelete} /></div>
       <div className="my-3 grid grid-cols-2 gap-3"><input dir="auto" className="input" aria-label={t('Category')} placeholder={t('Category')} value={f.category} onChange={(e) => set('category', e.target.value)} /><input dir="auto" className="input" aria-label={t('Tags')} placeholder={t('Tags, separated by commas')} value={f.tags} onChange={(e) => set('tags', e.target.value)} /></div>
       <div className="mb-4 flex flex-wrap gap-0.5 border-y py-1"><T i={Bold} l={t('Bold')} on={ed.isActive('bold')} run={() => c().toggleBold().run()} /><T i={Italic} l={t('Italic')} on={ed.isActive('italic')} run={() => c().toggleItalic().run()} /><T i={Strikethrough} l={t('Strikethrough')} on={ed.isActive('strike')} run={() => c().toggleStrike().run()} /><T i={Heading2} l={t('Heading')} on={ed.isActive('heading')} run={() => c().toggleHeading({ level: 2 }).run()} /><T i={List} l={t('Bulleted list')} on={ed.isActive('bulletList')} run={() => c().toggleBulletList().run()} /><T i={ListOrdered} l={t('Numbered list')} on={ed.isActive('orderedList')} run={() => c().toggleOrderedList().run()} /><T i={Quote} l={t('Quote')} on={ed.isActive('blockquote')} run={() => c().toggleBlockquote().run()} /><T i={Undo2} l={t('Undo')} run={() => c().undo().run()} /><T i={Redo2} l={t('Redo')} run={() => c().redo().run()} /></div>
@@ -184,9 +184,9 @@ export function Documents() {
     <>
       <PageHead title={t('nav:documents')}><Button v="primary" onClick={() => openForm('document')}><Plus size={16} />{t('New document')}</Button></PageHead>
       <Card><div className="mb-4 flex flex-wrap gap-2"><SearchBox value={q} onChange={setQ} /><div className="w-52"><Select label={t('Type')} value={type} onChange={setType} placeholder={t('All types')} options={[{ value: '', label: t('All types') }, ...types.map((x) => ({ value: x, label: t('doc:' + x) }))]} /></div></div>
-        <DataTable rows={list} onRow={setFiles} empty={<Empty text={q || type ? t('Nothing matches these filters.') : t('Keep passports, contracts, certificates and insurance here, encrypted, with expiry reminders.')} action={q || type ? undefined : t('New document')} onAction={() => openForm('document')} />} cols={[
-          { key: 'title', label: t('Title'), render: (d) => <span dir="auto" className={cn('font-medium', focus === d.id && 'text-goldink')}>{d.title}</span> }, { key: 'type', label: t('Type'), render: (d) => t('doc:' + d.type) }, { key: 'number', label: t('Number'), render: (d) => <span className="num">{d.number}</span> }, { key: 'issuer', label: t('Issued by') },
-          { key: 'expiry_date', label: t('Expiry date'), render: (d) => <Expiry d={d.expiry_date} /> }, { key: 'files', label: t('Files'), render: (d) => (d.files ? <span className="inline-flex items-center gap-1"><Paperclip size={14} />{digits(d.files)}</span> : '') }]}
+        <DataTable name="documents" title={t('nav:documents')} rows={list} onRow={setFiles} empty={<Empty text={q || type ? t('Nothing matches these filters.') : t('Keep passports, contracts, certificates and insurance here, encrypted, with expiry reminders.')} action={q || type ? undefined : t('New document')} onAction={() => openForm('document')} />} cols={[
+          { key: 'title', label: t('Title'), text: (d) => d.title, render: (d) => <span dir="auto" className={cn('font-medium', focus === d.id && 'text-goldink')}>{d.title}</span> }, { key: 'type', label: t('Type'), render: (d) => t('doc:' + d.type) }, { key: 'number', label: t('Number'), render: (d) => <span className="num">{d.number}</span> }, { key: 'issuer', label: t('Issued by') },
+          { key: 'expiry_date', label: t('Expiry date'), sort: (d) => d.expiry_date, text: (d) => fmtDate(d.expiry_date), render: (d) => <Expiry d={d.expiry_date} /> }, { key: 'files', label: t('Files'), render: (d) => (d.files ? <span className="inline-flex items-center gap-1"><Paperclip size={14} />{digits(d.files)}</span> : '') }]}
           actions={(d) => <Menu trigger={<IconButton icon={MoreHorizontal} label={t('Actions')} />} items={[{ label: t('Files'), icon: Paperclip, run: () => setFiles(d) }, { label: t('Edit'), icon: Pencil, run: () => openForm('document', d) }, { label: t('Delete'), icon: Trash2, danger: true, run: () => remove('documents', d.id, d.title) }]} />} /></Card>
       {files && <Attachments type="document" id={files.id} title={files.title} onClose={() => setFiles(null)} />}
     </>
@@ -195,7 +195,7 @@ export function Documents() {
 export function Expiry({ d }: { d?: string }) {
   if (!d) return null
   const n = diffDays(today(), d)
-  return <span className="inline-flex flex-wrap items-center gap-2 whitespace-nowrap">{fmtDate(d)}{n < 0 ? <Badge tone="bad">{t('Expired')}</Badge> : n <= 60 ? <Badge tone="warn">{t('{n} days left', { n })}</Badge> : null}</span>
+  return <span className="inline-flex flex-wrap items-center gap-2 whitespace-nowrap">{fmtDate(d)}{n < 0 ? <StatusBadge status="overdue">{t('Expired')}</StatusBadge> : n <= 60 ? <StatusBadge status="attention">{t('{n} days left', { n })}</StatusBadge> : null}</span>
 }
 
 export function PersonalLife() {

@@ -25,15 +25,15 @@ export function Calculator({ onClose }: { onClose: () => void }) {
   const amount = v && v.n > 0n ? toText(v, 2) : ''
   const record = (kind: string) => { openForm(kind, { amount }); onClose() }
   return (
-    <section role="dialog" aria-label={t('Calculator')} className="pop noprint fixed end-6 top-16 z-30 w-68 rounded-lg border bg-surface p-3 shadow-2xl" onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
-      <header className="mb-2 flex items-center justify-between"><h2 className="font-display text-base font-semibold">{t('Calculator')}</h2><IconButton icon={X} label={t('Close')} onClick={onClose} /></header>
+    <section role="dialog" aria-label={t('Calculator')} className="pop noprint fixed end-6 top-16 z-30 w-68 rounded-lg border bg-surface p-3 shadow-float" onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
+      <header className="mb-2 flex items-center justify-between"><h2 className="text-base font-semibold">{t('Calculator')}</h2><IconButton icon={X} label={t('Close')} onClick={onClose} /></header>
       {!!past.length && <ul className="mb-2 max-h-24 overflow-y-auto text-[13px]">{past.map((p, i) => <li key={i}><button dir="ltr" className="flex w-full justify-between gap-3 rounded px-1.5 py-0.5 text-soft hover:bg-raised hover:text-ink" onClick={() => { setX(p.r); box.current?.focus() }}><span className="truncate">{digits(p.x)}</span><span className="font-medium">= {pretty(p.r)}</span></button></li>)}</ul>}
       <div className="rounded-md border bg-raised px-3 py-2" dir="ltr">
         <input ref={box} autoFocus dir="ltr" inputMode="decimal" autoComplete="off" aria-label={t('Calculation')} value={x} onChange={(e) => setX(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); equals() } }} className="w-full bg-transparent text-right text-[15px] text-soft outline-none" />
         <div className="flex items-center justify-between gap-2"><IconButton icon={Copy} label={t('Copy')} disabled={!r} onClick={() => navigator.clipboard.writeText(r!).then(() => toast(t('Copied')), () => {})} /><output aria-label={t('Result')} className={cn('truncate text-right text-[1.4rem] font-semibold leading-snug', bad && 'opacity-40')}>{r ? pretty(r) : digits(0)}</output></div>
       </div>
       <div dir="ltr" className="mt-2 grid grid-cols-4 gap-1.5">
-        {KEYS.map((k) => <Button key={k} v={k === '=' ? 'primary' : 'outline'} aria-label={k === 'C' ? t('Clear') : k} className={cn('h-8.5 px-0 text-[15px]', '÷×−+=%()C'.includes(k) && k !== '=' && 'bg-raised text-goldink')} onClick={() => press(k)}>{k === '.' ? (digits(1) === '1' ? '.' : '٫') : /\d/.test(k) ? digits(k) : k}</Button>)}
+        {KEYS.map((k) => <Button key={k} v={k === '=' ? 'primary' : 'outline'} aria-label={k === 'C' ? t('Clear') : k} className={cn('h-8.5 px-0 text-[15px]', '÷×−+=%()C'.includes(k) && k !== '=' && 'bg-raised text-soft')} onClick={() => press(k)}>{k === '.' ? (digits(1) === '1' ? '.' : '٫') : /\d/.test(k) ? digits(k) : k}</Button>)}
       </div>
       <div className="mt-2 flex items-center justify-between gap-1.5"><span className="flex gap-1.5"><Button size="sm" disabled={!amount} onClick={() => record('expense')}>{t('Record as expense')}</Button><Button size="sm" disabled={!amount} onClick={() => record('income')}>{t('Record as income')}</Button></span><IconButton icon={Delete} label={t('Delete last')} onClick={back} /></div>
     </section>

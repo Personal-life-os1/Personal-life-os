@@ -1,7 +1,7 @@
 import { CloudDownload, CloudUpload, FolderOpen, HardDriveDownload, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { DataTable, PageHead } from '../components/data'
-import { Badge, Button, Card, Empty, IconButton, Modal, Select, Tabs, Toggle, type Opt } from '../components/ui'
+import { StatusBadge, Button, Card, Empty, IconButton, Modal, Select, Tabs, Toggle, type Opt } from '../components/ui'
 import { call, pickOpen, type Row } from '../lib/api'
 import { fmtStamp, weekdayName } from '../lib/dates'
 import { cleanNumber, digits, fileSize } from '../lib/format'
@@ -27,7 +27,7 @@ export function RecoveryCode({ code, onDone }: { code: string; onDone: () => voi
     <p>{t('Write this down and keep it somewhere safe, away from this computer. It is the only way in if you forget your password, and it opens your backups on a new computer.')}</p>
     <p dir="ltr" data-testid="recovery" className="my-5 select-all rounded-md border border-gold bg-raised p-4 text-center font-mono text-lg font-semibold tracking-wide">{code}</p>
     <p className="mb-4 text-bad">{t('It is shown only once. Without the password and this code, nobody can recover your data.')}</p>
-    <label className="flex items-center gap-3 font-medium"><input type="checkbox" className="size-5 accent-[#b0852e]" checked={ok} onChange={(e) => setOk(e.target.checked)} />{t('I have written it down')}</label>
+    <label className="flex items-center gap-3 font-medium"><input type="checkbox" className="size-5 accent-(--primary)" checked={ok} onChange={(e) => setOk(e.target.checked)} />{t('I have written it down')}</label>
   </Modal>
 }
 
@@ -61,7 +61,7 @@ export function SecurityBackup({ onReload }: { onReload: () => void }) {
         <CloudCard s={s} busy={busy} onSync={() => work('sync', async () => { const r = await call('cloud.sync', { force: true }); refresh(); if (r.error) throw r.error; toast(t('Cloud is up to date')) })} onList={() => work('list', async () => setCloud(await call('cloud.list')))} />
         <Card className="xl:col-span-2" title={t('Backup history')}><DataTable rows={b?.items.map((x: Row) => ({ ...x, id: x.path }))} empty={<Empty text={t('No backups yet.')} />} cols={[
           { key: 'created', label: t('Created'), render: (x) => fmtStamp(x.created) }, { key: 'kind', label: t('Type'), render: (x) => t('bk:' + x.kind) }, { key: 'size', label: t('Size'), render: (x) => fileSize(x.size) }, { key: 'app_version', label: t('Version'), render: (x) => digits(x.app_version) },
-          { key: 'cloud_status', label: t('Cloud'), render: (x) => (x.cloud_status && x.cloud_status !== 'none' ? <Badge tone={x.cloud_status === 'uploaded' ? 'good' : x.cloud_status === 'failed' ? 'bad' : 'plain'}>{t('cl:' + x.cloud_status)}</Badge> : '') }]}
+          { key: 'cloud_status', label: t('Cloud'), render: (x) => (x.cloud_status && x.cloud_status !== 'none' ? <StatusBadge status={x.cloud_status === 'uploaded' ? 'paid' : x.cloud_status === 'pending' ? 'pending' : 'error'}>{t('cl:' + x.cloud_status)}</StatusBadge> : '') }]}
           actions={(x) => <><IconButton icon={ShieldCheck} disabled={!!busy} label={t('Check this backup')} onClick={() => work('verify', async () => { const r = await call('backup.verify', { path: x.path }); toast(t('Backup is complete: {a} transactions, {b} files', { a: r.transactions, b: r.files })) })} /><IconButton icon={RotateCcw} disabled={!!busy} label={t('Restore')} onClick={() => restore(x.path)} /></>} /></Card>
       </div>}
       {tab === 'security' && s && <Card>
@@ -73,7 +73,7 @@ export function SecurityBackup({ onReload }: { onReload: () => void }) {
       </Card>}
       {tab === 'trash' && <Card title={t('Recently deleted')} action={!!trash?.length && <Button size="sm" v="danger" onClick={async () => { if (await confirm({ title: t('Delete permanently?'), text: t('Deleted tasks, events, goals, habits, notes and documents with their files are erased for good. Financial records stay here so your history remains complete.'), action: t('Delete permanently'), danger: true })) run('trash.purge', {}, t('Deleted')).catch(() => {}) }}><Trash2 size={14} />{t('Delete permanently')}</Button>}>
         <DataTable rows={trash?.map((x) => ({ ...x, rid: x.id, id: x.entity + x.id }))} empty={<Empty text={t('Nothing here.')} />} cols={[{ key: 'name', label: t('Name'), render: (x) => <span dir="auto">{t(x.name) || '—'}</span> }, { key: 'entity', label: t('Type'), render: (x) => t('ent:' + x.entity) }, { key: 'deleted_at', label: t('Deleted'), render: (x) => fmtStamp(x.deleted_at) }]} actions={(x) => <Button size="sm" onClick={() => run('restore', { entity: x.entity, id: x.rid }, t('Restored')).catch(() => {})}>{t('Restore')}</Button>} /></Card>}
-      {tab === 'log' && <Card title={t('Audit log')}><p className="mb-3 text-soft">{t('A permanent record of changes. It cannot be edited.')}</p><DataTable rows={log} empty={<Empty text={t('Nothing here.')} />} cols={[{ key: 'at', label: t('Time'), render: (x) => fmtStamp(x.at) }, { key: 'action', label: t('Action'), render: auditText }, { key: 'entity_id', label: '#', render: (x) => (x.entity_id ? digits(x.entity_id) : '') }, { key: 'detail', label: t('Detail'), render: (x) => <span dir="auto" className="text-soft">{t(x.detail)}</span> }]} /></Card>}
+      {tab === 'log' && <Card title={t('Audit log')}><p className="mb-3 text-soft">{t('A permanent record of changes. It cannot be edited.')}</p><DataTable name="audit" title={t('Audit log')} rows={log} empty={<Empty text={t('Nothing here.')} />} cols={[{ key: 'at', label: t('Time'), render: (x) => fmtStamp(x.at) }, { key: 'action', label: t('Action'), render: auditText }, { key: 'entity_id', label: '#', render: (x) => (x.entity_id ? digits(x.entity_id) : '') }, { key: 'detail', label: t('Detail'), render: (x) => <span dir="auto" className="text-soft">{t(x.detail)}</span> }]} /></Card>}
       {box === 'pw' && <PasswordBox title={t('Change password')} action={t('Change password')} onClose={() => setBox('')} fields={[{ k: 'current', l: t('Current password') }, { k: 'password', l: t('New password') }, { k: 'again', l: t('New password again') }]} onDone={async (v) => { await call('password.change', v); setBox(''); toast(t('Password changed')) }} />}
       {box === 'rc' && <PasswordBox title={t('Create a new code')} action={t('Continue')} onClose={() => setBox('')} fields={[{ k: 'password', l: t('Password') }]} onDone={async (v) => { const r = await call('recovery.new', v); setBox(''); setCode(r.recovery_code) }} />}
       {box === 'erase' && <PasswordBox danger title={t('Erase everything')} text={t('This cannot be undone. Backup files in the application folder are erased too; copies you saved elsewhere are not.')} action={t('Erase everything')} onClose={() => setBox('')} fields={[{ k: 'password', l: t('Password') }]} onDone={async (v) => { await call('erase', { ...v, backups: true }); onReload() }} />}
@@ -87,7 +87,7 @@ function CloudCard({ s, busy, onSync, onList }: { s: Row; busy: string; onSync: 
   const [f, setF] = useState<Row>({ cloud_url: s.cloud_url ?? '', cloud_user: s.cloud_user ?? '', cloud_pass: '' })
   const on = s.cloud_enabled === '1'
   const save = (en: string) => run('settings.set', { cloud_url: f.cloud_url.trim(), cloud_user: f.cloud_user.trim(), ...(f.cloud_pass ? { cloud_pass: f.cloud_pass } : {}), cloud_enabled: en }, t('Saved')).catch(() => {})
-  return <Card title={t('Cloud backup')} action={<Badge tone={on ? 'good' : 'plain'}>{on ? t('On') : t('Off')}</Badge>}>
+  return <Card title={t('Cloud backup')} action={<StatusBadge status={on ? 'active' : 'inactive'}>{on ? t('On') : t('Off')}</StatusBadge>}>
     <p className="mb-4 text-soft">{t('Optional. Sends the encrypted backup files to a WebDAV service you choose, such as Nextcloud. Nothing is sent while this is off.')}</p>
     <div className="grid gap-3 sm:grid-cols-2">{[['cloud_url', t('WebDAV folder address'), 'https://'], ['cloud_user', t('User name'), ''], ['cloud_pass', t('App password'), s.cloud_pass === 'set' ? '••••••••' : '']].map(([k, l, p]) => <label key={k} className={`block text-sm font-medium text-soft ${k === 'cloud_url' ? 'sm:col-span-2' : ''}`}>{l}<input dir="ltr" type={k === 'cloud_pass' ? 'password' : 'text'} placeholder={p} className="input mt-1" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>)}</div>
     <div className="mt-4 flex flex-wrap gap-2"><Button v={on ? 'outline' : 'primary'} disabled={!f.cloud_url.trim()} onClick={() => save('1')}>{on ? t('Save') : t('Turn on')}</Button>{on && <><Button disabled={!!busy} onClick={onSync}><CloudUpload size={16} />{busy === 'sync' ? t('Working…') : t('Send now')}</Button><Button disabled={!!busy} onClick={onList}><CloudDownload size={16} />{t('Backups in the cloud')}</Button><Button onClick={() => save('0')}>{t('Turn off')}</Button></>}</div>
@@ -133,7 +133,7 @@ export function Settings({ version }: { version: string }) {
           <Line label={t('Online exchange rates')} hint={t('When on, the Update button asks exchangerate-api.com for today’s rates. Only your ledger currency code is sent.')}><Toggle label={t('Online exchange rates')} checked={s.online_rates === '1'} onChange={(v) => run('settings.set', { online_rates: v ? '1' : '0' }).catch(() => {})} /></Line>
           <Line label={t('Ledger currency')} hint={t('Fixed when the application was set up.')}><b>{ref.book}</b></Line>
         </Card>
-        <Card title={t('About')}><UpdateLine on={s.auto_update !== '0'} /><p className="font-display text-lg font-semibold">Personal Life OS</p><p className="text-soft">{t('Your data. Your control. Your life.')}</p><p className="mt-2 text-sm text-soft">{t('Version')} {cleanNumber(version)}</p></Card>
+        <Card title={t('About')}><UpdateLine on={s.auto_update !== '0'} /><p className="text-lg font-semibold">Personal Life OS</p><p className="text-soft">{t('Your data. Your control. Your life.')}</p><p className="mt-2 text-sm text-soft">{t('Version')} {cleanNumber(version)}</p></Card>
       </div>
     </>
   )

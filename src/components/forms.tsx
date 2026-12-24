@@ -225,6 +225,7 @@ export function FormDialog({ name, initial, onClose, onSaved }: { name: string; 
     return o
   })
   const [errs, setErrs] = useState<Row>({})
+  const [fixed, setFixed] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const shown = def.fields.filter((f) => !f.show || f.show(v))
   const submit = async () => {
@@ -233,6 +234,7 @@ export function FormDialog({ name, initial, onClose, onSaved }: { name: string; 
       const e: Row = {}
       for (const i of r.error.issues) e[String(i.path[0])] ??= t(i.message)
       setErrs(e)
+      setFixed(Object.keys(e))
       document.getElementById('f-' + Object.keys(e)[0])?.focus()
       return
     }
@@ -267,20 +269,20 @@ export function FormDialog({ name, initial, onClose, onSaved }: { name: string; 
           const o = typeof f.options === 'function' ? f.options(v) : (f.options ?? [])
           return (
             <div key={f.name} className={cn('min-w-0', (f.full || f.type === 'textarea') && 'sm:col-span-2', f.type === 'switch' && 'flex flex-wrap items-center justify-between gap-x-3 self-center')}>
-              <label htmlFor={id} className="mb-1 block text-sm font-medium text-soft">{f.label}{f.required && <span className="text-goldink"> *</span>}</label>
+              <label htmlFor={id} className="mb-1 block text-sm font-medium text-soft">{f.label}{f.required && <span className="text-bad" aria-hidden> *</span>}</label>
               {f.type === 'select' ? <Select id={id} value={v[f.name]} onChange={(x) => set(f.name, x)} options={o} invalid={bad} placeholder={o.find((x) => x.value === '')?.label} />
                 : f.type === 'date' ? <DateInput id={id} value={v[f.name]} onChange={(x) => set(f.name, x)} clearable={!f.required} invalid={bad} />
                 : f.type === 'switch' ? <Toggle id={id} label={f.label} checked={v[f.name]} onChange={(x) => set(f.name, x)} />
                 : f.type === 'textarea' ? <textarea id={id} rows={3} dir="auto" className="input" value={v[f.name]} onChange={(e) => set(f.name, e.target.value)} />
                 : (
                   <div className="relative">
-                    <input id={id} aria-invalid={bad} autoFocus={f === shown[0]} type={f.type === 'time' ? 'time' : 'text'} dir={f.type === 'money' || f.type === 'number' || f.type === 'time' ? 'ltr' : 'auto'} inputMode={f.type === 'money' ? 'decimal' : f.type === 'number' ? 'numeric' : undefined}
-                      list={f.type === 'suggest' ? id + 'l' : undefined} className={cn('input', bad && 'border-bad', f.type === 'money' && 'num block pe-14 text-base')} value={v[f.name]} onChange={(e) => set(f.name, e.target.value)} />
+                    <input id={id} aria-invalid={bad} aria-describedby={bad || hint ? id + '-n' : undefined} data-ok={!bad && fixed.includes(f.name) && !!v[f.name] && schemaFor([f]).safeParse(v).success} autoFocus={f === shown[0]} type={f.type === 'time' ? 'time' : 'text'} dir={f.type === 'money' || f.type === 'number' || f.type === 'time' ? 'ltr' : 'auto'} inputMode={f.type === 'money' ? 'decimal' : f.type === 'number' ? 'numeric' : undefined}
+                      list={f.type === 'suggest' ? id + 'l' : undefined} className={cn('input', f.type === 'money' && 'num block pe-14 text-base')} value={v[f.name]} onChange={(e) => set(f.name, e.target.value)} />
                     {f.type === 'suggest' && <datalist id={id + 'l'}>{o.map((x) => <option key={x.value} value={x.value} />)}</datalist>}
                     {f.suffix && <span dir="ltr" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-soft">{f.suffix(v)}</span>}
                   </div>
                 )}
-              {bad ? <p role="alert" className="mt-1 text-sm text-bad">{errs[f.name]}</p> : hint ? <p className="mt-1 text-xs text-soft">{hint}</p> : null}
+              {bad ? <p id={id + '-n'} role="alert" className="mt-1 text-sm text-bad">{errs[f.name]}</p>   : hint ? <p id={id + '-n'} className="mt-1 text-xs text-soft">{hint}</p> : null}
             </div>
           )
         })}

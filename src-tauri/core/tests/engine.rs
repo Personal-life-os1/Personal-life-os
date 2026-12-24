@@ -185,6 +185,8 @@ fn spending_recorded_before_the_balance() {
     let r = q();
     assert_eq!((r["expense_month"].clone(), r["owed"].clone(), r["own"].clone(), r["has_income"].clone()), (json!(70800), json!(50000), json!(0), json!(false)));
     assert_eq!(r["unset"][0]["name"], "Cash");
+    let d = t.ok("dashboard", json!({"months":[p],"month":p,"year":p}));
+    assert_eq!((d["trend"][0]["own"].clone(), d["trend"][0]["debts"].clone()), (json!(0), json!(50000)));
     t.ok("accounts.balance", json!({"account_id":a,"balance":"2000"}));
     let r = q();
     assert_eq!((t.bal(a), r["own"].clone(), r["income_month"].clone(), r["expense_month"].clone(), r["owed"].clone()), (200000, json!(200000), json!(0), json!(70800), json!(50000)));
@@ -474,5 +476,7 @@ fn excel_export() {
     let b = t.ok("report.xlsx", json!({"from":"2026-01-01","to":"2026-12-31","months":[],"month":{"from":"2026-01-01","to":"2026-01-31"},"year":{"from":"2026-01-01","to":"2026-12-31"},"rtl":true,"labels":{"Summary":"لنډیز","Salary":"معاش"}}));
     let x = plos_core::crypto::unb64(b["data"].as_str().unwrap()).unwrap();
     assert!(x.starts_with(b"PK") && x.len() > 5000);
+    let x2 = t.ok("table.xlsx", json!({"title":"د قرضونو [لېست]","rtl":true,"heads":["نوم","اندازه"],"rows":[["=1+1",12.5],["کریم",-3]]}));
+    assert!(plos_core::crypto::unb64(x2["data"].as_str().unwrap()).unwrap().starts_with(b"PK"));
     if let Ok(p) = std::env::var("XLSX_OUT") { fs::write(p, x).unwrap(); }
 }

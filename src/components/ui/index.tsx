@@ -1,6 +1,6 @@
-// shadcn-style primitives on Radix, themed with the Premium Executive tokens.
+// shadcn-style primitives on Radix, themed with the Academic Executive tokens in styles.css.
 import { clsx, type ClassValue } from 'clsx'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CalendarDays, X } from 'lucide-react'
+import { Check, ChevronDown, CircleAlert, CircleCheck, CircleSlash, Clock, Inbox, ShieldCheck, TriangleAlert, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CalendarDays, X } from 'lucide-react'
 import { Dialog as D, DropdownMenu as M, Popover as P, Select as S, Switch as W } from 'radix-ui'
 import { useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -13,17 +13,17 @@ export const cn = (...a: ClassValue[]) => twMerge(clsx(a))
 export type Icon = ComponentType<{ size?: number; className?: string; strokeWidth?: number }>
 
 const variants = {
-  primary: 'bg-primary text-onprimary hover:brightness-110 shadow-card',
-  gold: 'bg-gold text-navy hover:brightness-105 font-semibold',
-  outline: 'border-line bg-surface hover:border-steel hover:bg-raised',
+  primary: 'bg-primary text-onprimary hover:bg-(--hover)',
+  gold: 'bg-gold text-navy hover:brightness-105',
+  outline: 'border-line bg-surface text-ink hover:border-steel hover:bg-raised',
   ghost: 'hover:bg-raised text-soft hover:text-ink',
   danger: 'border-bad/40 text-bad bg-surface hover:bg-bad hover:text-white dark:hover:text-navy',
 }
 export function Button({ v = 'outline', size = 'md', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { v?: keyof typeof variants; size?: 'sm' | 'md' | 'icon' }) {
   return (
     <button type="button" {...p}
-      className={cn('inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md border border-transparent font-medium leading-none transition-[background,color,border,filter,transform] active:translate-y-px disabled:pointer-events-none disabled:opacity-50',
-        variants[v], size === 'sm' ? 'h-7 gap-1.5 px-2.5 text-[12.5px] [&_svg]:size-3.5' : size === 'icon' ? 'size-8 shrink-0' : 'h-8.5 gap-1.5 px-3.5 text-[13.5px] [&_svg]:size-4', className)} />
+      className={cn('inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md border border-transparent font-medium leading-none transition-[background-color,color,border-color,filter] duration-150 disabled:pointer-events-none disabled:opacity-50',
+        variants[v], size === 'sm' ? 'h-7.5 gap-1.5 px-3 text-[12.5px] [&_svg]:size-3.5' : size === 'icon' ? 'size-8 shrink-0' : 'h-9 gap-2 px-3.5 text-[13.5px] [&_svg]:size-4', className)} />
   )
 }
 export const IconButton = ({ icon: I, label, className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: Icon; label: string }) => (
@@ -34,35 +34,50 @@ export function Card({ title, action, children, className, body }: { title?: Rea
   return (
     <section className={cn('card flex min-w-0 flex-col rounded-lg border bg-surface shadow-card', className)}>
       {title && (
-        <header className="flex min-h-11 shrink-0 items-center justify-between gap-3 border-b px-4.5 py-1.5">
-          <h2 className="font-display text-base font-semibold">{title}</h2>
+        <header className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b px-5 py-2">
+          <h2 className="font-display text-card font-semibold">{title}</h2>
           {action}
         </header>
       )}
-      <div className={cn('min-w-0 flex-1 p-4.5', body)}>{children}</div>
+      <div className={cn('min-w-0 flex-1 p-5', body)}>{children}</div>
     </section>
   )
 }
 export const Money = ({ v, cur, sign, className }: { v?: number | null; cur: string; sign?: boolean; className?: string }) => (
   <span className={cn('num', sign && v ? (v > 0 ? 'text-good' : 'text-bad') : '', className)}>
-    {sign && v && v > 0 ? '+' : ''}{money(v, cur)}<span className="ms-1 text-[0.72em] font-normal opacity-65">{cur}</span>
+    {sign && v && v > 0 ? '+' : ''}{money(v, cur)}<span className="ms-1 text-[max(0.62em,11px)] font-normal text-soft">{cur}</span>
   </span>
 )
-export const Badge = ({ tone = 'plain', children }: { tone?: 'plain' | 'good' | 'bad' | 'warn' | 'gold'; children: ReactNode }) => (
-  <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded border px-2 py-px text-xs font-medium',
-    { plain: 'text-soft', good: 'border-good/35 text-good', bad: 'border-bad/35 text-bad', warn: 'border-warn/35 text-warn', gold: 'border-gold/60 text-goldink' }[tone])}>{children}</span>
-)
+export type Tone = 'plain' | 'good' | 'bad' | 'warn' | 'info' | 'gold'
+const inks: Record<Tone, string> = { plain: 'text-soft', good: 'text-good', bad: 'text-bad', warn: 'text-warn', info: 'text-info', gold: 'text-goldink' }
+/** Soft for ordinary states, outline for neutral labels, solid only for what needs attention. */
+export function Badge({ tone = 'plain', kind = tone === 'plain' ? 'outline' : 'soft', icon: I, children }: { tone?: Tone; kind?: 'soft' | 'outline' | 'solid'; icon?: Icon; children: ReactNode }) {
+  return (
+    <span className={cn('inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-sm border px-2 text-[11.5px] font-medium leading-none', inks[tone],
+      kind === 'soft' && 'border-transparent bg-[color-mix(in_srgb,currentColor_9%,transparent)]', kind === 'outline' && (tone === 'plain' ? 'border-line' : 'border-current/35'), kind === 'solid' && 'border-transparent bg-current')}>
+      {kind === 'solid' ? <span className="inline-flex items-center gap-1 text-surface">{I && <I size={13} />}{children}</span> : <>{I && <I size={13} className="shrink-0" />}{children}</>}
+    </span>
+  )
+}
+/** One fixed look per state across the whole application. The icon carries the meaning without colour. */
+const STATUS: Record<string, { tone: Tone; icon: Icon; kind?: 'solid' }> = {
+  paid: { tone: 'good', icon: CircleCheck }, active: { tone: 'good', icon: CircleCheck }, pending: { tone: 'warn', icon: Clock }, partial: { tone: 'warn', icon: Clock },
+  attention: { tone: 'warn', icon: TriangleAlert }, overdue: { tone: 'bad', icon: CircleAlert, kind: 'solid' }, error: { tone: 'bad', icon: CircleAlert }, verified: { tone: 'info', icon: ShieldCheck }, inactive: { tone: 'plain', icon: CircleSlash },
+}
+export const StatusBadge = ({ status, children }: { status: keyof typeof STATUS; children: ReactNode }) => <Badge {...STATUS[status]}>{children}</Badge>
 export const Progress = ({ pct, over, label }: { pct: number; over?: boolean; label: string }) => (
   <div role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} className="h-1.5 overflow-hidden rounded-full bg-line">
-    <div className={cn('h-full rounded-full transition-[width] duration-500', over ? 'bg-bad' : 'bg-c2')} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+    <div className={cn('h-full rounded-full transition-[width] duration-500', over ? 'bg-bad' : 'bg-c1')} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
   </div>
 )
-export const Empty = ({ text, action, onAction }: { text: string; action?: string; onAction?: () => void }) => (
-  <div className="flex h-full min-h-28 flex-col items-center justify-center gap-3 text-center text-soft">
-    <p className="max-w-sm">{text}</p>
+export const Empty = ({ text, action, onAction, icon: I = Inbox }: { text: string; action?: string; onAction?: () => void; icon?: Icon }) => (
+  <div className="flex h-full min-h-32 flex-col items-center justify-center gap-3 py-3 text-center">
+    <span className="grid size-11 place-items-center rounded-full bg-(--head) text-soft"><I size={20} strokeWidth={1.6} /></span>
+    <p className="max-w-sm text-[13.5px] text-soft">{text}</p>
     {action && <Button size="sm" onClick={onAction}>{action}</Button>}
   </div>
 )
+export const Loading = ({ className }: { className?: string }) => <div aria-busy="true" className={cn('h-40 animate-pulse rounded-lg bg-(--head)', className)} />
 
 export function Modal({ open, onClose, title, children, wide, footer, must }: { must?: boolean; open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean; footer?: ReactNode }) {
   return (
@@ -70,13 +85,13 @@ export function Modal({ open, onClose, title, children, wide, footer, must }: { 
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-40 bg-navy/50 dark:bg-black/60" />
         <D.Content aria-describedby={undefined}
-          onOpenAutoFocus={(e) => { const f = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('input:not([type=file], [type=checkbox], [hidden]), textarea'); if (f) { e.preventDefault(); f.focus() } }} className={cn('pop fixed left-1/2 top-1/2 z-50 flex max-h-[92vh] w-[min(94vw,620px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-surface shadow-2xl', wide && 'w-[min(96vw,980px)]')}>
-          <header className="flex shrink-0 items-center justify-between border-b px-5 py-2.5">
-            <D.Title className="font-display text-lg font-semibold">{title}</D.Title>
+          onOpenAutoFocus={(e) => { const f = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('input:not([type=file], [type=checkbox], [hidden]), textarea'); if (f) { e.preventDefault(); f.focus() } }} className={cn('pop fixed left-1/2 top-1/2 z-50 flex max-h-[92vh] w-[min(94vw,620px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-surface shadow-float', wide && 'w-[min(96vw,980px)]')}>
+          <header className="flex shrink-0 items-center justify-between border-b px-6 py-3">
+            <D.Title className="font-display text-[17px] font-semibold">{title}</D.Title>
             {!must && <D.Close asChild><IconButton icon={X} label={t('Close')} /></D.Close>}
           </header>
           <div className="min-h-0 flex-auto overflow-y-auto px-6 py-5">{children}</div>
-          {footer && <footer className="flex shrink-0 items-center justify-end gap-2 border-t bg-raised px-5 py-2.5">{footer}</footer>}
+          {footer && <footer className="flex shrink-0 items-center justify-end gap-2 border-t bg-raised px-6 py-3">{footer}</footer>}
         </D.Content>
       </D.Portal>
     </D.Root>
@@ -88,14 +103,14 @@ export function Select({ value, onChange, options, placeholder, id, label, class
   return (
     // Radix reserves the empty string, so "none" stands in for it.
     <S.Root value={value === '' ? undefined : value} onValueChange={(v) => onChange(v === '__none' ? '' : v)} key={value === '' ? 'empty' : 'set'}>
-      <S.Trigger id={id} aria-label={label} aria-invalid={invalid} className={cn('input flex items-center justify-between gap-2 data-[placeholder]:text-soft', invalid && 'border-bad', className)}>
+      <S.Trigger id={id} aria-label={label} aria-invalid={invalid} className={cn('input flex items-center justify-between gap-2 data-[placeholder]:text-soft', className)}>
         <span className="truncate"><S.Value placeholder={placeholder ?? t('Choose')} /></span><ChevronDown size={16} className="shrink-0 text-soft" />
       </S.Trigger>
       <S.Portal>
-        <S.Content position="popper" sideOffset={4} className="pop z-[60] max-h-72 min-w-(--radix-select-trigger-width) overflow-hidden rounded-md border bg-surface shadow-xl">
+        <S.Content position="popper" sideOffset={4} className="pop z-[60] max-h-72 min-w-(--radix-select-trigger-width) overflow-hidden rounded-md border bg-surface shadow-float">
           <S.Viewport className="p-1">
             {options.map((o) => (
-              <S.Item key={o.value} value={o.value === '' ? '__none' : o.value} className="flex cursor-pointer items-center justify-between gap-3 rounded px-3 py-1.5 outline-none data-[highlighted]:bg-raised">
+              <S.Item key={o.value} value={o.value === '' ? '__none' : o.value} className="flex cursor-pointer items-center justify-between gap-3 rounded-sm px-3 py-2 text-[13.5px] outline-none data-[highlighted]:bg-raised">
                 <S.ItemText>{o.label}</S.ItemText><S.ItemIndicator><Check size={15} className="text-goldink" /></S.ItemIndicator>
               </S.Item>
             ))}
@@ -106,29 +121,29 @@ export function Select({ value, onChange, options, placeholder, id, label, class
   )
 }
 export const Toggle = ({ checked, onChange, label, id }: { checked: boolean; onChange: (v: boolean) => void; label: string; id?: string }) => (
-  <W.Root id={id} checked={checked} onCheckedChange={onChange} aria-label={label} className="flex h-5 w-9 shrink-0 items-center rounded-full border bg-line p-0.5 transition-colors data-[state=checked]:justify-end data-[state=checked]:bg-c2">
+  <W.Root id={id} checked={checked} onCheckedChange={onChange} aria-label={label} className="flex h-5 w-9 shrink-0 items-center rounded-full border bg-line p-0.5 transition-colors data-[state=checked]:justify-end data-[state=checked]:bg-primary">
     <W.Thumb className="block size-3.5 rounded-full bg-white shadow" />
   </W.Root>
 )
 export function Tabs({ value, onChange, items }: { value: string; onChange: (v: string) => void; items: Opt[] }) {
   return (
-    <div role="tablist" className="noprint inline-flex flex-wrap gap-1 rounded-lg border bg-surface p-0.5">
+    <div role="tablist" className="noprint inline-flex flex-wrap gap-1 rounded-md border bg-surface p-0.75">
       {items.map((i) => (
         <button key={i.value} role="tab" aria-selected={value === i.value} onClick={() => onChange(i.value)}
-          className={cn('rounded-md px-3 py-0.5 text-[13.5px] font-medium transition-colors', value === i.value ? 'bg-primary text-onprimary' : 'text-soft hover:bg-raised hover:text-ink')}>{i.label}</button>
+          className={cn('rounded-sm px-3 py-0.5 text-[13px] font-medium transition-colors', value === i.value ? 'bg-primary text-onprimary' : 'text-soft hover:bg-raised hover:text-ink')}>{i.label}</button>
       ))}
     </div>
   )
 }
-export function Menu({ trigger, items }: { trigger: ReactNode; items: { label: string; icon?: Icon; danger?: boolean; hidden?: boolean; run: () => void }[] }) {
+export function Menu({ trigger, items }: { trigger: ReactNode; items: { label: string; icon?: Icon; danger?: boolean; hidden?: boolean; on?: boolean; run: () => void }[] }) {
   return (
     <M.Root>
       <M.Trigger asChild>{trigger}</M.Trigger>
       <M.Portal>
-        <M.Content align="end" sideOffset={6} className="pop z-50 min-w-48 rounded-md border bg-surface p-1 shadow-xl">
+        <M.Content align="end" sideOffset={6} className="pop z-50 min-w-48 rounded-md border bg-surface p-1 shadow-float">
           {items.filter((i) => !i.hidden).map((i) => (
-            <M.Item key={i.label} onSelect={i.run} className={cn('flex cursor-pointer items-center gap-2.5 rounded px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-raised', i.danger && 'text-bad')}>
-              {i.icon && <i.icon size={16} className={i.danger ? '' : 'text-goldink'} />}{i.label}
+            <M.Item key={i.label} onSelect={i.run} className={cn('flex cursor-pointer items-center gap-2.5 rounded-sm px-3 py-2 text-[13.5px] outline-none data-[highlighted]:bg-raised', i.danger && 'text-bad')}>
+              {i.icon && <i.icon size={16} className={i.danger ? '' : 'text-soft'} />}{i.label}{i.on && <Check size={15} className="ms-auto text-goldink" />}
             </M.Item>
           ))}
         </M.Content>
@@ -157,7 +172,7 @@ export function DateInput({ value, onChange, id, clearable, invalid, label }: { 
         {clearable && value && <button type="button" aria-label={t('Clear')} className="absolute inset-y-0 end-2.5 text-soft hover:text-ink" onClick={() => onChange('')}><X size={16} /></button>}
       </div>
       <P.Portal>
-        <P.Content align="start" sideOffset={5} className="pop z-[60] w-76 rounded-md border bg-surface p-3 shadow-xl">
+        <P.Content align="start" sideOffset={5} className="pop z-[60] w-76 rounded-md border bg-surface p-3 shadow-float">
           <div className="mb-2 flex items-center justify-between">
             <span className="flex"><B k={-12} l={t('Previous year')}>{isRtl() ? <ChevronsRight size={16} /> : <ChevronsLeft size={16} />}</B><B k={-1} l={t('Previous month')}><Prev /></B></span>
             <b className="font-display font-semibold">{monthTitle(view)}</b>
