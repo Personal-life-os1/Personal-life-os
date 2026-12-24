@@ -101,25 +101,28 @@ export function FourParts() {
   const { go, openForm } = useApp()
   const { data: p, error } = useData('parts', periods())
   if (error) return <RateProblem error={error} />
-  if (!p) return <div className="mb-5 h-56" aria-busy="true" />
+  if (!p) return <div className="mb-5 h-44" aria-busy="true" />
   const c = p.currency
-  const L = ({ k, v, to }: { k: string; v: number; to: string }) => <button className="flex w-full justify-between gap-3 border-t py-1.5 text-start text-sm hover:text-goldink" onClick={() => go(to)}><span className="text-soft">{k}</span><Money v={v} cur={c} /></button>
+  const L = ({ k, v, to }: { k: string; v: number; to: string }) => <button className="flex w-full justify-between gap-3 border-t py-1 text-start text-[13px] hover:text-goldink" onClick={() => go(to)}><span className="text-soft">{k}</span><Money v={v} cur={c} /></button>
   const Part = ({ icon: I, title, sub, v, on, none, add, form, to, init, children }: any) => (
-    <section aria-label={title} className="card flex min-w-0 flex-col rounded-lg border bg-surface p-5 shadow-card">
-      <button className="flex items-center gap-2.5 text-start hover:text-goldink" onClick={() => go(to)}><span className="grid size-8 place-items-center rounded-md bg-navy text-gold dark:bg-raised"><I size={17} /></span><h2 className="font-display text-lg font-semibold">{title}</h2></button>
-      {on ? <><p className="mt-3 text-sm text-soft">{sub}</p><p className="mb-3 text-[1.7rem] font-semibold leading-snug"><Money v={v} cur={c} /></p></> : <p className="my-4 text-soft">{none}</p>}
-      <div className="mt-auto">{children}<Button size="sm" className="mt-2 w-full" onClick={() => openForm(form, init)}><Plus size={15} />{add}</Button></div>
+    <section aria-label={title} className="card flex min-w-0 flex-col rounded-lg border bg-surface p-4 shadow-card">
+      <div className="flex items-center justify-between gap-2">
+        <button className="flex min-w-0 items-center gap-2 text-start hover:text-goldink" onClick={() => go(to)}><I size={17} className="shrink-0 text-goldink" /><h2 className="truncate font-display text-base font-semibold">{title}</h2></button>
+        <Button size="icon" className="size-7" aria-label={add} title={add} onClick={() => openForm(form, init)}><Plus size={15} /></Button>
+      </div>
+      {on ? <><p className="mt-2 text-[13px] text-soft">{sub}</p><p className="mb-2.5 text-[1.4rem] font-semibold leading-snug"><Money v={v} cur={c} /></p></> : <p className="mb-3 mt-2 text-[13.5px] text-soft">{none}</p>}
+      <div className="mt-auto">{children}</div>
     </section>
   )
   const u = p.unset[0]
   return (
-    <div className="mb-5 grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
+    <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Part icon={ArrowDownLeft} title={t('Income')} sub={t('This month')} v={p.income_month} on={p.has_income} none={t('You have not recorded any income yet.')} add={t('New income')} form="income" to="income">{p.has_income && <L k={t('This year')} v={p.income_year} to="reports" />}</Part>
       <Part icon={ArrowUpRight} title={t('Expenses')} sub={t('This month')} v={p.expense_month} on={p.has_expense} none={t('You have not recorded any expenses yet.')} add={t('New expense')} form="expense" to="income">{p.has_expense && <L k={t('This year')} v={p.expense_year} to="reports" />}</Part>
       <Part icon={Scale} title={t('Debts')} sub={t('What you still owe')} v={p.owed} on={p.has_debt} none={t('You have no recorded debts.')} add={t('New debt or loan')} form="debt" to="debts">{p.has_debt && <L k={t('dir:lent')} v={p.lent} to="debts" />}</Part>
       <Part icon={Vault} title={t('Possessions')} sub={t('Everything you own')} v={p.own} on={p.own !== 0} none={u ? t('Enter how much money you have now, and your property.') : t('You have not recorded what you own yet.')} add={t('New asset')} form="asset" to="assets">
         {p.own !== 0 && <><L k={t('Money in accounts')} v={p.money} to="accounts" /><L k={t('Set aside in savings')} v={p.goals} to="savings" /><L k={t('Property and things')} v={p.things} to="assets" /></>}
-        {u && <Button size="sm" v="gold" className="mt-2 w-full" onClick={() => openForm('balance', { account_id: u.id, name: u.name, currency: u.currency })}>{t('Enter the balance of {name}', { name: u.name })}</Button>}
+        {u && <Button size="sm" v="gold" className="mt-1 max-w-full" onClick={() => openForm('balance', { account_id: u.id, name: u.name, currency: u.currency })}><span className="truncate leading-normal">{t('Enter the balance of {name}', { name: u.name })}</span></Button>}
       </Part>
     </div>
   )

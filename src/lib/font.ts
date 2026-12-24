@@ -19,7 +19,7 @@ export async function loadFont(): Promise<FontInfo> {
     try {
       await Promise.all([document.fonts.load("400 40px 'PLOS Script'", SAMPLE), document.fonts.load("400 40px 'Noto Sans Arabic'", SAMPLE)])
       // Traditional faces are drawn small; bring them to the size the layout was designed for.
-      const k = Math.round(Math.min(1.3, Math.max(1, width("'Noto Sans Arabic'") / width("'PLOS Script'"))) * 100)
+      const k = Math.round(Math.min(1.2, Math.max(1, (0.94 * width("'Noto Sans Arabic'")) / width("'PLOS Script'"))) * 100)
       if (k > 100) el.textContent = face(r.items, k)
     } catch { /* shown at its natural size */ }
   }

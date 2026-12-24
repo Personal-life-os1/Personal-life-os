@@ -53,10 +53,10 @@ export const SearchBox = ({ value, onChange, label = t('Search') }: { value: str
   <div className="relative w-60"><Search size={16} className="pointer-events-none absolute inset-y-0 start-3 my-auto text-soft" /><input type="search" dir="auto" aria-label={label} placeholder={label} className="input ps-9" value={value} onChange={(e) => onChange(e.target.value)} /></div>
 )
 export const PageHead = ({ title, children }: { title: string; children?: ReactNode }) => (
-  <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h1 className="font-display text-[1.7rem] font-semibold leading-tight">{title}</h1><div className="noprint flex flex-wrap items-center gap-2">{children}</div></div>
+  <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h1 className="font-display text-[1.5rem] font-semibold leading-tight">{title}</h1><div className="noprint flex flex-wrap items-center gap-2">{children}</div></div>
 )
 export const Stat = ({ label, children, sub }: { label: string; children: ReactNode; sub?: ReactNode }) => (
-  <div className="card min-w-0 rounded-lg border bg-surface px-5 py-4 shadow-card"><p className="text-sm text-soft">{label}</p><p className="mt-0.5 text-[1.45rem] font-semibold leading-snug">{children}</p>{sub && <div className="text-sm text-soft">{sub}</div>}</div>
+  <div className="card min-w-0 rounded-lg border bg-surface px-4.5 py-3 shadow-card"><p className="text-sm text-soft">{label}</p><p className="mt-0.5 text-[1.3rem] font-semibold leading-snug">{children}</p>{sub && <div className="text-sm text-soft">{sub}</div>}</div>
 )
 
 // ------------------------------------------------------------------ charts

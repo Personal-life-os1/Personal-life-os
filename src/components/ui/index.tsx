@@ -22,24 +22,24 @@ const variants = {
 export function Button({ v = 'outline', size = 'md', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { v?: keyof typeof variants; size?: 'sm' | 'md' | 'icon' }) {
   return (
     <button type="button" {...p}
-      className={cn('inline-flex items-center justify-center gap-2 rounded-md border border-transparent font-medium transition-[background,color,border,filter,transform] active:translate-y-px disabled:pointer-events-none disabled:opacity-50',
-        variants[v], size === 'sm' ? 'min-h-8 px-3 text-sm' : size === 'icon' ? 'size-9 shrink-0' : 'min-h-10 px-4', className)} />
+      className={cn('inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md border border-transparent font-medium leading-none transition-[background,color,border,filter,transform] active:translate-y-px disabled:pointer-events-none disabled:opacity-50',
+        variants[v], size === 'sm' ? 'h-7 gap-1.5 px-2.5 text-[12.5px] [&_svg]:size-3.5' : size === 'icon' ? 'size-8 shrink-0' : 'h-8.5 gap-1.5 px-3.5 text-[13.5px] [&_svg]:size-4', className)} />
   )
 }
 export const IconButton = ({ icon: I, label, className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: Icon; label: string }) => (
-  <Button v="ghost" size="icon" aria-label={label} title={label} className={cn('size-8', className)} {...p}><I size={17} /></Button>
+  <Button v="ghost" size="icon" aria-label={label} title={label} className={cn('size-7.5', className)} {...p}><I size={16} /></Button>
 )
 
 export function Card({ title, action, children, className, body }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; body?: string }) {
   return (
     <section className={cn('card flex min-w-0 flex-col rounded-lg border bg-surface shadow-card', className)}>
       {title && (
-        <header className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b px-5 py-2">
-          <h2 className="font-display text-[1.05rem] font-semibold">{title}</h2>
+        <header className="flex min-h-11 shrink-0 items-center justify-between gap-3 border-b px-4.5 py-1.5">
+          <h2 className="font-display text-base font-semibold">{title}</h2>
           {action}
         </header>
       )}
-      <div className={cn('min-w-0 flex-1 p-5', body)}>{children}</div>
+      <div className={cn('min-w-0 flex-1 p-4.5', body)}>{children}</div>
     </section>
   )
 }
@@ -71,12 +71,12 @@ export function Modal({ open, onClose, title, children, wide, footer, must }: { 
         <D.Overlay className="fixed inset-0 z-40 bg-navy/50 dark:bg-black/60" />
         <D.Content aria-describedby={undefined}
           onOpenAutoFocus={(e) => { const f = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('input:not([type=file], [type=checkbox], [hidden]), textarea'); if (f) { e.preventDefault(); f.focus() } }} className={cn('pop fixed left-1/2 top-1/2 z-50 flex max-h-[92vh] w-[min(94vw,620px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-surface shadow-2xl', wide && 'w-[min(96vw,980px)]')}>
-          <header className="flex shrink-0 items-center justify-between border-b px-6 py-3">
+          <header className="flex shrink-0 items-center justify-between border-b px-5 py-2.5">
             <D.Title className="font-display text-lg font-semibold">{title}</D.Title>
             {!must && <D.Close asChild><IconButton icon={X} label={t('Close')} /></D.Close>}
           </header>
           <div className="min-h-0 flex-auto overflow-y-auto px-6 py-5">{children}</div>
-          {footer && <footer className="flex shrink-0 items-center justify-end gap-2 border-t bg-raised px-6 py-3">{footer}</footer>}
+          {footer && <footer className="flex shrink-0 items-center justify-end gap-2 border-t bg-raised px-5 py-2.5">{footer}</footer>}
         </D.Content>
       </D.Portal>
     </D.Root>
@@ -106,16 +106,16 @@ export function Select({ value, onChange, options, placeholder, id, label, class
   )
 }
 export const Toggle = ({ checked, onChange, label, id }: { checked: boolean; onChange: (v: boolean) => void; label: string; id?: string }) => (
-  <W.Root id={id} checked={checked} onCheckedChange={onChange} aria-label={label} className="flex h-6 w-11 shrink-0 items-center rounded-full border bg-line p-0.5 transition-colors data-[state=checked]:justify-end data-[state=checked]:bg-c2">
-    <W.Thumb className="block size-4.5 rounded-full bg-white shadow" />
+  <W.Root id={id} checked={checked} onCheckedChange={onChange} aria-label={label} className="flex h-5 w-9 shrink-0 items-center rounded-full border bg-line p-0.5 transition-colors data-[state=checked]:justify-end data-[state=checked]:bg-c2">
+    <W.Thumb className="block size-3.5 rounded-full bg-white shadow" />
   </W.Root>
 )
 export function Tabs({ value, onChange, items }: { value: string; onChange: (v: string) => void; items: Opt[] }) {
   return (
-    <div role="tablist" className="noprint inline-flex flex-wrap gap-1 rounded-lg border bg-surface p-1">
+    <div role="tablist" className="noprint inline-flex flex-wrap gap-1 rounded-lg border bg-surface p-0.5">
       {items.map((i) => (
         <button key={i.value} role="tab" aria-selected={value === i.value} onClick={() => onChange(i.value)}
-          className={cn('rounded-md px-3.5 py-1 font-medium transition-colors', value === i.value ? 'bg-primary text-onprimary' : 'text-soft hover:bg-raised hover:text-ink')}>{i.label}</button>
+          className={cn('rounded-md px-3 py-0.5 text-[13.5px] font-medium transition-colors', value === i.value ? 'bg-primary text-onprimary' : 'text-soft hover:bg-raised hover:text-ink')}>{i.label}</button>
       ))}
     </div>
   )
@@ -127,7 +127,7 @@ export function Menu({ trigger, items }: { trigger: ReactNode; items: { label: s
       <M.Portal>
         <M.Content align="end" sideOffset={6} className="pop z-50 min-w-48 rounded-md border bg-surface p-1 shadow-xl">
           {items.filter((i) => !i.hidden).map((i) => (
-            <M.Item key={i.label} onSelect={i.run} className={cn('flex cursor-pointer items-center gap-3 rounded px-3 py-2 outline-none data-[highlighted]:bg-raised', i.danger && 'text-bad')}>
+            <M.Item key={i.label} onSelect={i.run} className={cn('flex cursor-pointer items-center gap-2.5 rounded px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-raised', i.danger && 'text-bad')}>
               {i.icon && <i.icon size={16} className={i.danger ? '' : 'text-goldink'} />}{i.label}
             </M.Item>
           ))}

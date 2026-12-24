@@ -22,7 +22,7 @@ export function Dashboard({ name }: { name: string }) {
   const fresh = !d.accounts.length
   return (
     <>
-      <div className="mb-5"><h1 className="font-display text-[1.7rem] font-semibold leading-tight">{name ? t('Welcome, {name}', { name }) : t('nav:dashboard')}</h1><p className="text-soft">{fmtLong(today())}</p></div>
+      <div className="mb-5"><h1 className="font-display text-[1.5rem] font-semibold leading-tight">{name ? t('Welcome, {name}', { name }) : t('nav:dashboard')}</h1><p className="text-soft">{fmtLong(today())}</p></div>
       {fresh && <Card className="mb-5 border-gold/60"><div className="flex flex-wrap items-center justify-between gap-4"><div><h2 className="font-display text-lg font-semibold">{t('Set up your finances')}</h2><p className="text-soft">{t('Add your bank accounts, cash and wallets with their current balances. Everything here is then calculated from your own records.')}</p></div><Button v="primary" onClick={() => openForm('account')}>{t('Add first account')}</Button></div></Card>}
       <FourParts />
       <div className="grid gap-5 lg:grid-cols-12">

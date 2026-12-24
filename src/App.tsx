@@ -184,12 +184,12 @@ function TopBar({ onLock }: { onLock: () => void }) {
   }, [])
   const others = (['shamsi', 'hijri', 'gregorian'] as const).filter((c) => c !== prefs.calendar)
   return (
-    <header className="noprint flex h-16 shrink-0 items-center gap-3 border-b bg-surface px-6">
+    <header className="noprint flex h-14 shrink-0 items-center gap-3 border-b bg-surface px-6">
       <button onClick={() => setFind(true)} className="input flex max-w-md flex-1 items-center gap-3 text-soft"><Search size={16} /><span className="flex-1 truncate">{t('Search everything')}</span><kbd dir="ltr" className="rounded border px-1.5 font-sans text-xs">Ctrl K</kbd></button>
       <div className="ms-auto hidden text-end text-[13px] leading-snug xl:block"><p className="font-medium">{fmtDate(today())}</p><p className="text-soft">{others.map((c, i) => <bdi key={c} className={i ? 'ms-2 border-s ps-2' : ''}>{fmtDate(today(), c)}</bdi>)}</p></div>
       <Notifications />
-      <IconButton icon={Lock} label={t('Lock')} className="size-10" onClick={onLock} />
-      <Menu trigger={<Button v="gold"><Plus size={18} />{t('Quick add')}</Button>} items={QUICK.map((q) => ({ label: t('quick:' + q), run: () => openForm(q) }))} />
+      <IconButton icon={Lock} label={t('Lock')} className="size-8.5" onClick={onLock} />
+      <Menu trigger={<Button v="gold"><Plus size={16} />{t('Quick add')}</Button>} items={QUICK.map((q) => ({ label: t('quick:' + q), run: () => openForm(q) }))} />
       {find && <GlobalSearch onClose={() => setFind(false)} />}
     </header>
   )
@@ -201,7 +201,7 @@ function Notifications() {
   const n = data?.filter((x) => !x.read_at).length ?? 0
   return (
     <P.Root open={open} onOpenChange={setOpen}>
-      <P.Trigger asChild><button aria-label={n ? t('Notifications, {n} unread', { n }) : t('Notifications')} className="relative grid size-10 place-items-center rounded-md text-soft hover:bg-raised hover:text-ink"><Bell size={18} />{n > 0 && <span className="absolute end-0.5 top-0.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-gold px-1 text-[11px] font-bold leading-none text-navy">{digits(n > 99 ? 99 : n)}</span>}</button></P.Trigger>
+      <P.Trigger asChild><button aria-label={n ? t('Notifications, {n} unread', { n }) : t('Notifications')} className="relative grid size-8.5 place-items-center rounded-md text-soft hover:bg-raised hover:text-ink"><Bell size={18} />{n > 0 && <span className="absolute end-0.5 top-0.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-gold px-1 text-[11px] font-bold leading-none text-navy">{digits(n > 99 ? 99 : n)}</span>}</button></P.Trigger>
       <P.Portal><P.Content align="end" sideOffset={8} className="pop z-50 w-96 rounded-md border bg-surface shadow-xl">
         <div className="flex items-center justify-between border-b px-4 py-2"><b className="font-display font-semibold">{t('Notifications')}</b>{n > 0 && <Button size="sm" v="ghost" onClick={() => run('notifications.read').catch(() => {})}><CheckCheck size={15} />{t('Mark all read')}</Button>}</div>
         <ul className="max-h-96 overflow-y-auto">{data?.length ? data.map((x) => <li key={x.id}><button onClick={() => { setOpen(false); void run('notifications.read', { id: x.id }).catch(() => {}); go(x.link) }} className={cn('flex w-full items-start gap-3 border-b px-4 py-2.5 text-start hover:bg-raised', x.read_at && 'text-soft')}><i className={cn('mt-2.5 size-2 shrink-0 rounded-full', x.read_at ? 'bg-line' : 'bg-gold')} /><span className="flex-1"><span dir="auto">{noteText(x)}</span>{x.date && <small className="block text-soft">{fmtDate(x.date)} {digits(x.date.slice(11))}</small>}</span></button></li>) : <li className="p-8 text-center text-soft">{t('No reminders.')}</li>}</ul>

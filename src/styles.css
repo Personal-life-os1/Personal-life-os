@@ -38,7 +38,7 @@
 @layer base {
   * { border-color: var(--line); }
   html, body, #root { height: 100%; }
-  body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 14.5px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
   :lang(ps), :lang(ar) { line-height: 1.75; }
   /* Names keep their own direction but line up with the page. */
   [dir='rtl'] [dir='auto']:not(input, textarea, .tiptap) { text-align: right; }
@@ -48,7 +48,7 @@
   ::selection { background: #c6a45c55; }
 }
 @layer components {
-  .input { width: 100%; min-height: 40px; border-radius: 6px; border-width: 1px; background: var(--surface); padding: 6px 12px; color: var(--ink); transition: border-color 0.15s, box-shadow 0.15s; text-align: start; }
+  .input { width: 100%; min-height: 35px; border-radius: 6px; border-width: 1px; background: var(--surface); padding: 3px 11px; font-size: 14px; color: var(--ink); transition: border-color 0.15s, box-shadow 0.15s; text-align: start; }
   .input:hover { border-color: var(--color-steel); }
   .input:focus-visible, .input[data-state='open'] { outline: none; border-color: var(--color-gold); box-shadow: 0 0 0 3px #c6a45c33; }
   .input::placeholder { color: var(--soft); opacity: 0.8; }

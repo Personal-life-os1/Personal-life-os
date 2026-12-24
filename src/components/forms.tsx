@@ -275,7 +275,7 @@ export function FormDialog({ name, initial, onClose, onSaved }: { name: string; 
                 : (
                   <div className="relative">
                     <input id={id} aria-invalid={bad} autoFocus={f === shown[0]} type={f.type === 'time' ? 'time' : 'text'} dir={f.type === 'money' || f.type === 'number' || f.type === 'time' ? 'ltr' : 'auto'} inputMode={f.type === 'money' ? 'decimal' : f.type === 'number' ? 'numeric' : undefined}
-                      list={f.type === 'suggest' ? id + 'l' : undefined} className={cn('input', bad && 'border-bad', f.type === 'money' && 'num block pe-14 text-lg')} value={v[f.name]} onChange={(e) => set(f.name, e.target.value)} />
+                      list={f.type === 'suggest' ? id + 'l' : undefined} className={cn('input', bad && 'border-bad', f.type === 'money' && 'num block pe-14 text-base')} value={v[f.name]} onChange={(e) => set(f.name, e.target.value)} />
                     {f.type === 'suggest' && <datalist id={id + 'l'}>{o.map((x) => <option key={x.value} value={x.value} />)}</datalist>}
                     {f.suffix && <span dir="ltr" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-soft">{f.suffix(v)}</span>}
                   </div>
