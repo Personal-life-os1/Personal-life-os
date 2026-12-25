@@ -391,6 +391,35 @@ test('fits a tablet and a small laptop, with a folding menu', async () => {
   await expect(page.getByRole('button', { name: 'Expand the menu' })).toBeVisible() // remembered
   await page.getByRole('button', { name: 'Expand the menu' }).click()
 })
+test('phone width: bottom bar, sheets and nothing wider than the screen', async () => {
+  await page.setViewportSize({ width: 375, height: 760 })
+  const bar = page.getByRole('navigation', { name: /Main menu/ })
+  await expect(bar.getByRole('button')).toHaveCount(5)
+  const fits = () => page.evaluate(() => { const m = document.querySelector('main')!; return m.scrollWidth <= m.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1 })
+  for (const n of ['Home', 'Money', 'Debts']) { await bar.getByRole('button', { name: n, exact: true }).click(); await page.waitForTimeout(500); expect(await fits(), n).toBe(true) }
+  await bar.getByRole('button', { name: 'More pages' }).click()
+  const count = await page.getByRole('dialog').getByRole('button').count()
+  expect(count).toBeGreaterThan(20)
+  await page.keyboard.press('Escape')
+  for (let i = 1; i <= 16; i++) {
+    await bar.getByRole('button', { name: 'More pages' }).click()
+    const b = page.getByRole('dialog').getByRole('button').nth(i), n = await b.innerText()
+    await b.click()
+    await page.waitForTimeout(450)
+    expect(await fits(), n).toBe(true)
+  }
+  await bar.getByRole('button', { name: 'Quick add' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Expense' }).click()
+  await page.waitForTimeout(400) // the sheet slides in
+  const box = (await page.getByRole('dialog').boundingBox())!
+  expect(Math.round(box.width)).toBe(375)
+  expect(Math.round(box.y + box.height)).toBe(760)
+  expect(await page.locator('#f-amount').evaluate((e) => getComputedStyle(e).fontSize)).toBe('16px')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await nav('Dashboard')
+})
+
 test('language, theme, columns, paging and export', async () => {
   await page.getByRole('button', { name: 'Language' }).click()
   await page.getByRole('menuitem', { name: 'العربية' }).click()

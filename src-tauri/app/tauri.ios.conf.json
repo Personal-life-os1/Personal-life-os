@@ -1,0 +1,5 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "com.personallifeos.muhasaba",
+  "bundle": { "iOS": { "minimumSystemVersion": "16.4" } }
+}

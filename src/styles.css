@@ -88,7 +88,16 @@
   .tiptap { outline: none; min-height: 300px; }
 }
 @keyframes pop { from { opacity: 0; transform: scale(0.98); } }
+@keyframes sheet { from { transform: translateY(24px); opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+/* Phone. Fields of 16px keep iOS from zooming in; controls grow to a comfortable touch size. */
+:root { --kb: 0px; --vvh: 100dvh; --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px); }
+@media (max-width: 639px) {
+  html, body { overscroll-behavior: none; }
+  body { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+  .input, [role='dialog'] .input, form .input { font-size: 16px; min-height: 44px; }
+  [data-kb] .phonebar { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 .recharts-surface:focus, .recharts-wrapper *:focus { outline: none; }
 @media print {

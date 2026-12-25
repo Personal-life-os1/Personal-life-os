@@ -1,3 +1,5 @@
+import { isIos } from './phone'
+
 /** Talks to the Rust engine: through Tauri in the app, through the dev bridge in browser tests. */
 export type Row = Record<string, any>
 export class EngineError extends Error {
@@ -20,14 +22,33 @@ export async function call<T = any>(cmd: string, args: Row = {}): Promise<T> {
   }
 }
 
+/** On an iPhone files are saved in the application's own folder, which the Files app shows. */
 export async function pickSave(name: string, ext: string): Promise<string | null> {
+  if (isIos()) return (await import('@tauri-apps/api/core')).invoke<string>('phone_save', { name })
   const { save } = await import('@tauri-apps/plugin-dialog')
   return save({ defaultPath: name, filters: [{ name: ext, extensions: [ext] }] })
 }
 export async function pickOpen(opts: { directory?: boolean; ext?: string | string[] }): Promise<string | null> {
+  if (isIos()) return opts.directory ? null : phonePick([opts.ext ?? []].flat())
   if (!isTauri()) return window.prompt('path')
   const { open } = await import('@tauri-apps/plugin-dialog')
   return (await open({ multiple: false, directory: opts.directory, filters: opts.ext ? [{ name: [opts.ext].flat().join(', '), extensions: [opts.ext].flat() }] : undefined })) as string | null
+}
+/** The iPhone lends a picked file to the page only, so a private copy is made for the engine. */
+function phonePick(ext: string[]): Promise<string | null> {
+  return new Promise((ok, no) => {
+    const i = document.createElement('input')
+    i.type = 'file'
+    // iOS greys out files of types it does not know, such as backups; those are checked when opened.
+    if (ext.length && !ext.includes('plosbackup')) i.accept = ext.map((x) => '.' + x).join(',')
+    i.oncancel = () => ok(null)
+    i.onchange = async () => {
+      const f = i.files?.[0]
+      if (!f) return ok(null)
+      try { ok(await (await import('@tauri-apps/api/core')).invoke<string>('phone_file', { name: f.name, data: await fileToB64(f) })) } catch (x) { no(x) }
+    }
+    i.click()
+  })
 }
 export function browserDownload(name: string, b64: string, mime: string) {
   const a = document.createElement('a')

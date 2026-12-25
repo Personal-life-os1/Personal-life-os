@@ -27,19 +27,19 @@ export function Button({ v = 'outline', size = 'md', className, ...p }: ButtonHT
   )
 }
 export const IconButton = ({ icon: I, label, className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: Icon; label: string }) => (
-  <Button v="ghost" size="icon" aria-label={label} title={label} className={cn('size-7.5', className)} {...p}><I size={16} /></Button>
+  <Button v="ghost" size="icon" aria-label={label} title={label} className={cn('size-7.5 max-sm:size-9', className)} {...p}><I size={16} /></Button>
 )
 
 export function Card({ title, action, children, className, body }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; body?: string }) {
   return (
     <section className={cn('card flex min-w-0 flex-col rounded-lg border bg-surface shadow-card', className)}>
       {title && (
-        <header className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b px-5 py-2">
+        <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-5 py-2 max-sm:px-4">
           <h2 className="font-display text-card font-semibold">{title}</h2>
           {action}
         </header>
       )}
-      <div className={cn('min-w-0 flex-1 p-5', body)}>{children}</div>
+      <div className={cn('min-w-0 flex-1 p-5 max-sm:p-4', body)}>{children}</div>
     </section>
   )
 }
@@ -85,13 +85,14 @@ export function Modal({ open, onClose, title, children, wide, footer, must }: { 
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-40 bg-navy/50 dark:bg-black/60" />
         <D.Content aria-describedby={undefined}
-          onOpenAutoFocus={(e) => { const f = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('input:not([type=file], [type=checkbox], [hidden]), textarea'); if (f) { e.preventDefault(); f.focus() } }} className={cn('pop fixed left-1/2 top-1/2 z-50 flex max-h-[92vh] w-[min(94vw,620px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-surface shadow-float', wide && 'w-[min(96vw,980px)]')}>
-          <header className="flex shrink-0 items-center justify-between border-b px-6 py-3">
+          onOpenAutoFocus={(e) => { const f = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('input:not([type=file], [type=checkbox], [hidden]), textarea'); if (f) { e.preventDefault(); f.focus() } }} className={cn('pop fixed left-1/2 top-1/2 z-50 flex max-h-[92vh] w-[min(94vw,620px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-surface shadow-float', wide && 'w-[min(96vw,980px)]',
+            'max-sm:left-0 max-sm:top-auto max-sm:bottom-(--kb) max-sm:max-h-[calc(var(--vvh)-var(--top)-12px)] max-sm:w-full max-sm:translate-x-0 max-sm:translate-y-0 max-sm:animate-[sheet_0.2s_ease-out] max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0')}>
+          <header className="flex shrink-0 items-center justify-between border-b px-6 py-3 max-sm:px-4">
             <D.Title className="font-display text-[17px] font-semibold">{title}</D.Title>
             {!must && <D.Close asChild><IconButton icon={X} label={t('Close')} /></D.Close>}
           </header>
-          <div className="min-h-0 flex-auto overflow-y-auto px-6 py-5">{children}</div>
-          {footer && <footer className="flex shrink-0 items-center justify-end gap-2 border-t bg-raised px-6 py-3">{footer}</footer>}
+          <div className="min-h-0 flex-auto overflow-y-auto px-6 py-5 max-sm:overscroll-contain max-sm:px-4 max-sm:py-4">{children}</div>
+          {footer && <footer className="flex shrink-0 items-center justify-end gap-2 border-t bg-raised px-6 py-3 max-sm:px-4 max-sm:pb-[max(12px,var(--bottom))] max-sm:[&>button]:h-11 max-sm:[&>button]:flex-1">{footer}</footer>}
         </D.Content>
       </D.Portal>
     </D.Root>
@@ -130,7 +131,7 @@ export function Tabs({ value, onChange, items }: { value: string; onChange: (v: 
     <div role="tablist" className="noprint inline-flex flex-wrap gap-1 rounded-md border bg-surface p-0.75">
       {items.map((i) => (
         <button key={i.value} role="tab" aria-selected={value === i.value} onClick={() => onChange(i.value)}
-          className={cn('rounded-sm px-3 py-0.5 text-[13px] font-medium transition-colors', value === i.value ? 'bg-primary text-onprimary' : 'text-soft hover:bg-raised hover:text-ink')}>{i.label}</button>
+          className={cn('rounded-sm px-3 py-0.5 text-[13px] max-sm:py-1.5 font-medium transition-colors', value === i.value ? 'bg-primary text-onprimary' : 'text-soft hover:bg-raised hover:text-ink')}>{i.label}</button>
       ))}
     </div>
   )

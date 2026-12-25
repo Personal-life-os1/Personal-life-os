@@ -7,6 +7,7 @@ import { fmtDay, fmtLong, monthShort, monthStart, monthTitle, parts } from '../l
 import { compact, decimals, digits, fileSize, num } from '../lib/format'
 import { errText, t } from '../lib/i18n'
 import { isRtl } from '../lib/prefs'
+import { usePhone } from '../lib/phone'
 import { refresh, useApp, useData } from '../lib/store'
 import { Button, Card, Empty, IconButton, Loading, Modal, Money, Next, Prev, Tabs, cn, type Icon } from './ui'
 
@@ -15,8 +16,26 @@ export type Col = { key: string; label: string; render?: (r: Row) => ReactNode; 
 const PAGE = 25
 const hiddenCols = (name?: string): string[] => { try { return name ? JSON.parse(localStorage.getItem('plos-cols-' + name) ?? '[]') : [] } catch { return [] } }
 /** `name` marks a main table: it gets column visibility and export. */
+/** The same rows for a narrow screen: a name and a figure on the first line, everything else beneath it. */
+function PhoneRows({ rows, cols, title, onRow, actions }: { rows: Row[]; cols: Col[]; title?: string; onRow?: (r: Row) => void; actions?: (r: Row) => ReactNode }) {
+  const show = (c: Col, r: Row): ReactNode => (c.render ? c.render(r) : r[c.key])
+  const name = cols.find((c) => c.key === 'description' || c.key === 'name') ?? cols[0], value = cols.find((c) => c.end && c !== name)
+  const rest = cols.filter((c) => c !== name && c !== value)
+  return (
+    <ul aria-label={title ?? t('Table')} className="-mx-4 [&:not(:first-child)]:border-t">{rows.map((r, i) => (
+      <li key={r.id ?? r.code ?? i} className="flex items-center gap-1 border-b px-4 py-3 last:border-0">
+        <div className="min-w-0 flex-1" role={onRow && 'button'} tabIndex={onRow ? 0 : undefined} onClick={() => onRow?.(r)} onKeyDown={(e) => { if (onRow && e.key === 'Enter') onRow(r) }}>
+          <div className="flex items-start justify-between gap-3"><span className="min-w-0 break-words font-medium">{show(name, r)}</span>{value && <span className="shrink-0">{show(value, r)}</span>}</div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-soft">{rest.map((c) => { const x = show(c, r); return x === '' || x == null || x === false ? null : c.end ? <span key={c.key}>{c.label}: {x}</span> : <span key={c.key} className={cn(c.key === 'share' && 'w-full')}>{x}</span> })}</div>
+        </div>
+        {actions && <span className="shrink-0">{actions(r)}</span>}
+      </li>
+    ))}</ul>
+  )
+}
 export function DataTable({ rows, cols, empty, onRow, actions, name, title }: { rows?: Row[]; cols: Col[]; empty: ReactNode; onRow?: (r: Row) => void; actions?: (r: Row) => ReactNode; name?: string; title?: string }) {
   const { toast } = useApp()
+  const phone = usePhone()
   const [s, setS] = useState<{ k: string; d: number } | null>(null)
   const [at, setAt] = useState(0)
   const [off, setOff] = useState(() => hiddenCols(name))
@@ -45,13 +64,13 @@ export function DataTable({ rows, cols, empty, onRow, actions, name, title }: { 
   }
   return (
     <div>
-      {name && <div className="noprint -mt-1 mb-2 flex items-center justify-end gap-1.5">
+      {name && !phone && <div className="noprint -mt-1 mb-2 flex items-center justify-end gap-1.5">
         <M.Root><M.Trigger asChild><Button size="sm" v="ghost"><Columns3 />{t('Columns')}</Button></M.Trigger><M.Portal><M.Content align="end" sideOffset={6} className="pop z-50 min-w-44 rounded-md border bg-surface p-1 shadow-float">
           {all.map((c) => <M.CheckboxItem key={c.key} checked={!off.includes(c.key)} onSelect={(e) => e.preventDefault()} onCheckedChange={() => toggle(c.key)} className="flex cursor-pointer items-center gap-2.5 rounded-sm px-3 py-1.5 text-[13.5px] outline-none data-[highlighted]:bg-raised"><i className={cn('grid size-4 place-items-center rounded border not-italic', !off.includes(c.key) && 'border-primary bg-primary text-onprimary')}>{!off.includes(c.key) && '✓'}</i>{c.label}</M.CheckboxItem>)}
         </M.Content></M.Portal></M.Root>
         <Button size="sm" v="ghost" onClick={excel}><FileSpreadsheet />{t('Export')}</Button>
       </div>}
-      <div className="relative overflow-x-auto rounded-md border" tabIndex={0} role="region" aria-label={title ?? t('Table')}>
+      {phone ? <PhoneRows rows={list.slice(page * PAGE, (page + 1) * PAGE)} cols={vis} title={title} onRow={onRow} actions={actions} /> : <div className="relative overflow-x-auto rounded-md border" tabIndex={0} role="region" aria-label={title ?? t('Table')}>
         <table className="w-full text-[13.5px]">
           <thead><tr className="border-b bg-(--head) text-[12.5px] text-soft">
             {vis.map((c) => (
@@ -72,7 +91,7 @@ export function DataTable({ rows, cols, empty, onRow, actions, name, title }: { 
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
       {pages > 1 && <nav aria-label={t('Pages')} className="noprint mt-3 flex items-center justify-between gap-3 text-[12.5px] text-soft">
         <span>{t('{a} to {b} of {n}', { a: page * PAGE + 1, b: Math.min((page + 1) * PAGE, list.length), n: list.length })}</span>
         <span className="flex items-center gap-1.5"><Button size="icon" className="size-7.5" aria-label={t('Previous')} disabled={!page} onClick={() => setAt(page - 1)}><Prev /></Button><span className="px-1">{digits(page + 1)} / {digits(pages)}</span><Button size="icon" className="size-7.5" aria-label={t('Next')} disabled={page >= pages - 1} onClick={() => setAt(page + 1)}><Next /></Button></span>
@@ -81,11 +100,11 @@ export function DataTable({ rows, cols, empty, onRow, actions, name, title }: { 
   )
 }
 export const SearchBox = ({ value, onChange, label = t('Search') }: { value: string; onChange: (v: string) => void; label?: string }) => (
-  <div className="relative w-60"><Search size={16} className="pointer-events-none absolute inset-y-0 start-3 my-auto text-soft" /><input type="search" dir="auto" aria-label={label} placeholder={label} className="input ps-9" value={value} onChange={(e) => onChange(e.target.value)} /></div>
+  <div className="relative w-60 max-sm:col-span-2 max-sm:w-full"><Search size={16} className="pointer-events-none absolute inset-y-0 start-3 my-auto text-soft" /><input type="search" dir="auto" aria-label={label} placeholder={label} className="input ps-9" value={value} onChange={(e) => onChange(e.target.value)} /></div>
 )
 export function PageHead({ title, text, children }: { title: string; text?: ReactNode; children?: ReactNode }) {
   const { page } = useApp()
-  return <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3"><div className="min-w-0"><h1 className="text-title font-semibold leading-snug">{title}</h1><p className="text-[13.5px] text-soft">{text ?? t('desc:' + page)}</p></div>{children && <div className="noprint flex flex-wrap items-center gap-2">{children}</div>}</div>
+  return <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 max-sm:mb-4"><div className="min-w-0"><h1 className="text-title font-semibold leading-snug max-sm:sr-only">{title}</h1><p className="text-[13.5px] text-soft">{text ?? t('desc:' + page)}</p></div>{children && <div className="noprint flex flex-wrap items-center gap-2">{children}</div>}</div>
 }
 /** One key figure: heading, value, the same value in other currencies, then details. */
 /** Each kind of figure keeps one colour wherever it appears. */
@@ -99,7 +118,7 @@ export const CardHead = ({ icon: I, tone = 'plain', title, note }: { icon: Icon;
 export function StatCard({ icon, title, note, value, none, add, action, tone = 'plain', lead, onOpen, children }: { icon: Icon; title: string; note?: string; value?: ReactNode; none?: string; add?: ReactNode; action?: ReactNode; tone?: Tone; lead?: boolean; onOpen?: () => void; children?: ReactNode }) {
   const head = <CardHead icon={icon} tone={tone} title={title} note={value ? note : undefined} />
   return (
-    <section aria-label={title} className={cn('card flex min-w-0 flex-col rounded-lg border bg-surface p-5 text-ink shadow-card transition-[border-color] duration-200 hover:border-steel', lead && 'lead')}>
+    <section aria-label={title} className={cn('card flex min-w-0 flex-col rounded-lg border bg-surface p-5 max-sm:p-4 text-ink shadow-card transition-[border-color] duration-200 hover:border-steel', lead && 'lead')}>
       <div className="flex items-center justify-between gap-2">
         {onOpen ? <button className="flex min-w-0 items-center gap-3 rounded-sm text-start hover:text-goldink" onClick={onOpen}>{head}</button> : <div className="flex min-w-0 items-center gap-3">{head}</div>}
         {value ? add : null}

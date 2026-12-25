@@ -58,3 +58,7 @@ npm run test:engine   # accounting, encryption, backup, recovery
 npm test              # translations, calendars, numbers, form validation
 npm run test:e2e      # the real interface against the real engine
 ```
+
+## iPhone
+
+`ios/` holds the Xcode project of the iPhone application. It uses the same engine and interface; below 640 px the interface switches to a phone layout. On a Mac with the full Xcode, use **Settings, On your iPhone, Install on iPhone**, or run `ios/install-iphone.sh`. The signing team is read from Xcode on that Mac and never stored in the repository. The two applications do not exchange records yet; a backup made on one can be restored on the other with its recovery code.

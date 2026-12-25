@@ -8,5 +8,7 @@ import '@fontsource/noto-sans-arabic/arabic-700.css'
 import '@fontsource-variable/inter'
 import './styles.css'
 import App from './App'
+import { followKeyboard } from './lib/phone'
 
+followKeyboard()
 createRoot(document.getElementById('root')!).render(<App />)

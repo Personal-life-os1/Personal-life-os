@@ -10,3 +10,6 @@ release.conf.json
 *.key
 *.key.pub
 node_modules
+ios/lib/
+ios/Team.xcconfig
+xcuserdata/

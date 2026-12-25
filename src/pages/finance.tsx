@@ -94,9 +94,9 @@ function useTx(extra: Row) {
   const { data } = useData<Row[]>('tx.list', args)
   const { ref } = useApp()
   const bar = (
-    <div className="mb-4 flex flex-wrap items-center gap-2">
+    <div className="mb-4 flex flex-wrap items-center gap-2 max-sm:grid max-sm:grid-cols-2 max-sm:[&>div]:w-full">
       <SearchBox value={q} onChange={setQ} />
-      <div className="w-44"><DateInput label={t('From')} value={from} onChange={setFrom} clearable /></div><span className="text-soft">–</span><div className="w-44"><DateInput label={t('To')} value={to} onChange={setTo} clearable /></div>
+      <div className="w-44"><DateInput label={t('From')} value={from} onChange={setFrom} clearable /></div><span className="text-soft max-sm:hidden">–</span><div className="w-44"><DateInput label={t('To')} value={to} onChange={setTo} clearable /></div>
       <div className="w-48"><Select label={t('Account')} value={account} onChange={setAccount} placeholder={t('All accounts')} options={[{ value: '', label: t('All accounts') }, ...ref.accounts.map((a) => ({ value: String(a.id), label: a.name }))]} /></div>
       {!extra.kinds?.includes('transfer') && <div className="w-48"><Select label={t('Category')} value={category} onChange={setCategory} placeholder={t('All categories')} options={[{ value: '', label: t('All categories') }, ...ref.categories.map((c) => ({ value: String(c.id), label: catName(c) }))]} /></div>}
     </div>

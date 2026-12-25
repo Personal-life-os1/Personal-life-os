@@ -51,6 +51,20 @@ pub fn check(package_url: &str, current: &str) -> R<Option<String>> {
     Ok(v["version"].as_str().filter(|v| newer(v, current)).map(String::from))
 }
 
+/// Download a published script and make it ready to run.
+#[cfg(unix)]
+pub fn script(url: &str, to: &Path) -> R<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let s = fetch(url)?;
+    if !s.starts_with("#!/bin/bash") { return Err(ed("UPDATE_FAILED", "script")); }
+    if let Some(d) = to.parent() { fs::create_dir_all(d)?; }
+    fs::write(to, s)?;
+    fs::set_permissions(to, fs::Permissions::from_mode(0o700))?;
+    Ok(to.into())
+}
+#[cfg(not(unix))]
+pub fn script(_: &str, _: &Path) -> R<PathBuf> { Err(e("UPDATE_OFF")) }
+
 /// Build into `dir` and return the finished application. Takes minutes.
 #[cfg(unix)]
 pub fn build(script_url: &str, dir: &Path) -> R<PathBuf> {
@@ -152,6 +166,9 @@ mod tests {
         assert!(app.is_dir() && log_path(&w).exists());
         assert_eq!(build(&serve("#!/bin/bash\nexit 3"), &w).unwrap_err().code, "UPDATE_BUILD");
         assert_eq!(build(&serve("<html>"), &w).unwrap_err().code, "UPDATE_FAILED");
+        let f = w.join("x/iphone.command");
+        assert_eq!(script(&serve("<html>"), &f).unwrap_err().code, "UPDATE_FAILED");
+        assert!(std::process::Command::new(script(&serve("#!/bin/bash\nexit 0"), &f).unwrap()).status().unwrap().success());
         // closing the application stops the build and everything it started
         let (w2, u) = (w.clone(), serve("#!/bin/bash\nsleep 60 & sleep 60"));
         let t = std::thread::spawn(move || build(&u, &w2));

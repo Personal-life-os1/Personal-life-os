@@ -1,5 +1,6 @@
-import { Languages, Monitor, Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, StickyNote, Sun, ArrowLeftRight, Bell, BookOpen, Calculator as CalcIcon, CalendarDays, ChartColumn, CheckCheck, Coins, FileText, HandCoins, Landmark, LayoutDashboard, ListChecks, Lock, PiggyBank, Plus, Receipt, Repeat, Search, Settings as Gear, ShieldCheck, Target, UserRound, Wallet, House } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Ellipsis, Languages, Monitor, Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, StickyNote, Sun, ArrowLeftRight, Bell, BookOpen, Calculator as CalcIcon, CalendarDays, ChartColumn, CheckCheck, Coins, FileText, HandCoins, Landmark, LayoutDashboard, ListChecks, Lock, PiggyBank, Plus, Receipt, Repeat, Search, Settings as Gear, ShieldCheck, Target, UserRound, Wallet, House } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { isIos, usePhone } from './lib/phone'
 import { Direction, Popover as P } from 'radix-ui'
 import { Calculator } from './components/calculator'
 import { FormDialog } from './components/forms'
@@ -57,6 +58,7 @@ function Shell({ version, onLock, onReload }: { version: string; onLock: () => v
   useEffect(() => { void loadRef().then(setRef).catch(() => {}) }, [live])
   const [open, setOpen] = useState(() => prefs.sidebar !== 'closed' && innerWidth >= 1180)
   useEffect(() => { const m = matchMedia('(min-width: 1180px)'); const f = () => setOpen(m.matches && prefs.sidebar !== 'closed'); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  const phone = usePhone()
   const fold = () => { setPrefs({ sidebar: open ? 'closed' : 'open' }); setOpen(!open) }
   const go = useCallback((page: string, focus?: number) => { setAt({ page, focus }); main.current?.scrollTo(0, 0) }, [])
   const openForm = useCallback((name: string, initial: Row = {}) => {
@@ -67,11 +69,12 @@ function Shell({ version, onLock, onReload }: { version: string; onLock: () => v
     <AppProvider value={{ ref, page: at.page, go, focus: at.focus, openForm }}>
       <Background onLock={onLock} />
       <div className="printroot flex h-full">
-        <Sidebar page={at.page} go={go} open={open} />
+        {!phone && <Sidebar page={at.page} go={go} open={open} />}
         <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar onLock={onLock} open={open} fold={fold} />
+          {phone ? <PhoneTop page={at.page} /> : <TopBar onLock={onLock} open={open} fold={fold} />}
           <UpdateBar />
-          <main ref={main} className="min-h-0 flex-1 overflow-y-auto p-5 lg:p-7"><div className="mx-auto max-w-[1360px]"><div key={at.page + (at.focus ?? '')}><Page id={at.page} version={version} onReload={onReload} /></div><Footer version={version} /></div></main>
+          <main ref={main} className="min-h-0 flex-1 overflow-y-auto p-5 max-sm:px-4 max-sm:py-4 lg:p-7"><div className="mx-auto max-w-[1360px]"><div key={at.page + (at.focus ?? '')}><Page id={at.page} version={version} onReload={onReload} /></div>{!phone && <Footer version={version} />}</div></main>
+          {phone && <PhoneBar page={at.page} go={go} onLock={onLock} />}
         </div>
       </div>
       {form && <FormDialog key={form.n} name={form.name} initial={form.initial} onClose={() => setForm((f) => (f?.n === form.n ? null : f))} />}
@@ -110,7 +113,7 @@ function UpdateBar() {
   const [later, setLater] = useState('')
   const auto = s && s.auto_update !== '0'
   useEffect(() => {
-    if (!auto) return
+    if (!auto || isIos()) return // on an iPhone the App Store or the Mac installs new versions
     const look = () => void checkUpdate().catch(() => {}) // being offline is normal
     look()
     const i = setInterval(look, 6 * 3600_000)
@@ -212,6 +215,44 @@ function TopBar({ onLock, open, fold }: { onLock: () => void; open: boolean; fol
       {calc && <Calculator onClose={() => setCalc(false)} />}
       {find && <GlobalSearch onClose={() => setFind(false)} />}
     </header>
+  )
+}
+/** On a phone: the page name and the tools above, the most used pages under the thumb. */
+function PhoneTop({ page }: { page: string }) {
+  const [find, setFind] = useState(false), [calc, setCalc] = useState(false)
+  const icon = 'size-10 max-sm:size-10 [&_svg]:size-5'
+  return (
+    <header className="noprint shrink-0 border-b bg-surface px-4 pt-(--top)"><div className="flex h-13 items-center gap-1"><Emblem size={30} /><p className="ms-2 min-w-0 flex-1 truncate text-[16px] font-semibold">{t('nav:' + page)}</p>
+      <IconButton icon={Search} label={t('Search everything')} className={icon} onClick={() => setFind(true)} />
+      <IconButton icon={CalcIcon} label={t('Calculator')} className={icon} onClick={() => setCalc(!calc)} />
+      <Notifications /></div>
+      {calc && <Calculator onClose={() => setCalc(false)} />}
+      {find && <GlobalSearch onClose={() => setFind(false)} />}
+    </header>
+  )
+}
+const MAIN = ['dashboard', 'income', 'debts']
+function PhoneBar({ page, go, onLock }: { page: string; go: (p: string) => void; onLock: () => void }) {
+  const { openForm, run } = useApp()
+  const [sheet, setSheet] = useState<'' | 'add' | 'more'>('')
+  const show = (p: Partial<Prefs>) => { setPrefs(p); void run('settings.set', p).catch(() => {}) }
+  const Tab = ({ id, icon: I, label, on, run }: { id: string; icon: Icon; label: string; on: boolean; run: () => void }) => <button key={id} aria-current={on ? 'page' : undefined} onClick={run} className={cn('flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium', on ? 'text-goldink' : 'text-soft')}><I size={21} strokeWidth={on ? 2.1 : 1.7} /><span className="max-w-full truncate px-0.5 leading-tight">{label}</span></button>
+  const tab = (id: string) => <Tab id={id} icon={NAV.find((n) => n.id === id)!.icon} label={t('tab:' + id)} on={page === id} run={() => go(id)} />
+  const pick = (f: () => void) => { setSheet(''); f() }
+  const Tile = ({ icon: I, label, on, run }: { icon: Icon; label: string; on?: boolean; run: () => void }) => <button aria-current={on ? 'page' : undefined} onClick={() => pick(run)} className={cn('flex min-h-19 flex-col items-center justify-center gap-1.5 rounded-md border px-1.5 py-2 text-center text-[12.5px] font-medium leading-tight active:bg-raised', on && 'border-gold bg-gold/12')}><I size={20} strokeWidth={1.8} className="text-goldink" /><span>{label}</span></button>
+  const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="mt-4"><p className="mb-1.5 text-small text-soft">{label}</p><div className="grid grid-cols-3 gap-2">{children}</div></div>
+  const Chip = ({ label, on, run }: { label: string; on: boolean; run: () => void }) => <button aria-pressed={on} onClick={run} className={cn('h-10 rounded-md border text-[13.5px] font-medium', on && 'border-transparent bg-primary text-onprimary')}>{label}</button>
+  return (
+    <nav aria-label={t('Main menu')} className="phonebar noprint shrink-0 border-t bg-surface pb-(--bottom)"><div className="flex h-15 items-stretch px-1">
+      {tab(MAIN[0])}{tab(MAIN[1])}
+      <span className="grid flex-1 place-items-center"><button aria-label={t('Quick add')} onClick={() => setSheet('add')} className="grid size-12 place-items-center rounded-full bg-gold text-navy shadow-card active:brightness-95"><Plus size={24} /></button></span>
+      {tab(MAIN[2])}<Tab id="more" icon={Ellipsis} label={t('More pages')} on={!MAIN.includes(page)} run={() => setSheet('more')} /></div>
+      {sheet === 'add' && <Modal open onClose={() => setSheet('')} title={t('Quick add')}><div className="grid grid-cols-3 gap-2 pb-(--bottom)">{QUICK.map((q) => <Tile key={q} icon={QICON[q]} label={t('quick:' + q)} run={() => openForm(q)} />)}</div></Modal>}
+      {sheet === 'more' && <Modal open onClose={() => setSheet('')} title={t('More pages')}><div className="pb-(--bottom)"><div className="grid grid-cols-3 gap-2">{NAV.filter((n) => !MAIN.includes(n.id)).map((n) => <Tile key={n.id} icon={n.icon} label={t('nav:' + n.id)} on={page === n.id} run={() => go(n.id)} />)}</div>
+        <Row label={t('Language')}>{LANGS.map((x) => <Chip key={x.v} label={x.l} on={prefs.language === x.v} run={() => show({ language: x.v, ...langDefaults[x.v] })} />)}</Row>
+        <Row label={t('Theme')}>{THEMES.map((x) => <Chip key={x.v} label={t('theme:' + x.v)} on={prefs.theme === x.v} run={() => show({ theme: x.v })} />)}</Row>
+        <Button className="mt-5 h-11 w-full" onClick={() => pick(onLock)}><Lock />{t('Lock')}</Button></div></Modal>}
+    </nav>
   )
 }
 const Footer = ({ version }: { version: string }) => (

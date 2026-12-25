@@ -9,11 +9,16 @@ const DEVICE: &str = "device-secret";
 const MAX_FILE: usize = 50 << 20;
 
 struct Open { c: Connection, master: Key }
-pub struct App { dir: PathBuf, store: Box<dyn SecretStore>, kdf: Kdf, open: Mutex<Option<Open>>, cloud: Mutex<()> }
+pub struct App { dir: PathBuf, backups: PathBuf, store: Box<dyn SecretStore>, kdf: Kdf, open: Mutex<Option<Open>>, cloud: Mutex<()> }
 
 impl App {
     pub fn new(dir: PathBuf, store: Box<dyn SecretStore>, kdf: Kdf) -> App {
-        App { dir, store, kdf, open: Mutex::new(None), cloud: Mutex::new(()) }
+        App { backups: dir.join("backups"), dir, store, kdf, open: Mutex::new(None), cloud: Mutex::new(()) }
+    }
+    /// Keep backups in another folder unless the user chooses one, such as the folder an iPhone shows in Files.
+    pub fn with_backups(mut self, folder: PathBuf) -> App {
+        self.backups = folder;
+        self
     }
     fn guard(&self) -> MutexGuard<'_, Option<Open>> {
         self.open.lock().unwrap_or_else(|p| p.into_inner())
@@ -39,7 +44,7 @@ impl App {
         Ok(d.to_vec())
     }
     fn backup_dir(&self, c: &Connection) -> PathBuf {
-        db::setting(c, "backup_folder").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or(self.dir.join("backups"))
+        db::setting(c, "backup_folder").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or(self.backups.clone())
     }
 
     pub fn call(&self, cmd: &str, a: &Value) -> R<Value> {
@@ -142,7 +147,7 @@ impl App {
     fn start(&self, master: Key, v: &Vault) -> R<Open> {
         let mut c = db::open(&self.db_path(), &subkey(&master, "database"))?;
         if db::version(&c)? < db::latest() || db::setting(&c, "app_version").as_deref() != Some(VERSION) {
-            let p = backup::create(&c, &self.dir, &self.dir.join("backups"), &master, v, "pre-update", VERSION)?;
+            let p = backup::create(&c, &self.dir, &self.backups, &master, v, "pre-update", VERSION)?;
             db::migrate(&mut c)?;
             log_backup(&c, "pre-update", &p, "none")?;
             db::set_setting(&c, "app_version", VERSION)?;
@@ -223,7 +228,7 @@ impl App {
             "backup.list" => {
                 let f = self.backup_dir(&o.c);
                 let mut v = backup::scan(&f);
-                if f != self.dir.join("backups") { v.extend(backup::scan(&self.dir.join("backups"))); }
+                if f != self.backups { v.extend(backup::scan(&self.backups)); }
                 for x in &mut v {
                     if let Ok(h) = one(&o.c, "SELECT cloud_status, cloud_error, cloud_attempts FROM backup_history WHERE path=?1 ORDER BY id DESC LIMIT 1", &[&x.s("path")?]) {
                         for k in ["cloud_status", "cloud_error", "cloud_attempts"] { x[k] = h[k].clone(); }
@@ -254,7 +259,7 @@ impl App {
         if db::setting(&o.c, "auto_backup").as_deref() != Some("0") && db::setting(&o.c, "last_auto_backup").as_deref() != Some(&day) {
             let f = self.backup_dir(&o.c);
             // If an external drive is unplugged, still keep a copy on this computer.
-            let r = self.backup(o, &f, "daily").or_else(|x| { backup_error = Some(x.json()); self.backup(o, &self.dir.join("backups"), "daily") });
+            let r = self.backup(o, &f, "daily").or_else(|x| { backup_error = Some(x.json()); self.backup(o, &self.backups, "daily") });
             if r.is_ok() {
                 backed = true;
                 db::set_setting(&o.c, "last_auto_backup", &day)?;
@@ -314,7 +319,7 @@ impl App {
         let path = PathBuf::from(a.s("path")?);
         let t = Tmp::new(&self.dir)?;
         let info = backup::unpack(&path, &o.master, &t.0)?;
-        let safety = self.backup(o, &self.dir.join("backups"), "pre-restore")?;
+        let safety = self.backup(o, &self.backups, "pre-restore")?;
         let master = o.master.clone();
         *g = None; // closes the database
         self.swap_in(&t.0)?;
@@ -355,7 +360,7 @@ impl App {
         remove_db(&self.db_path());
         let _ = fs::remove_dir_all(self.dir.join("files"));
         let _ = fs::remove_dir_all(self.dir.join("font"));
-        if a.b("backups") { let _ = fs::remove_dir_all(self.dir.join("backups")); }
+        if a.b("backups") { let _ = fs::remove_dir_all(self.backups.clone()); }
         Ok(json!({}))
     }
 

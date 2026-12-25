@@ -8,6 +8,7 @@ import { addDays, addMonths, diffDays, fmtDate, fmtLong, lastMonths, monthOf, mo
 import { digits, num } from '../lib/format'
 import { errText, labels, t } from '../lib/i18n'
 import { isRtl } from '../lib/prefs'
+import { isIos } from '../lib/phone'
 import { useApp, useData } from '../lib/store'
 import { Also, BudgetRow, RateProblem, sysText } from './finance'
 
@@ -63,7 +64,7 @@ export function Reports() {
   const [Back, Fwd] = isRtl() ? [ChevronRight, ChevronLeft] : [ChevronLeft, ChevronRight]
   return (
     <>
-      <PageHead title={t('nav:reports')}><Button onClick={() => void printPage()}><Printer size={16} />{t('Print or save as PDF')}</Button><Button v="primary" onClick={excel}><FileSpreadsheet size={16} />{t('Export to Excel')}</Button></PageHead>
+      <PageHead title={t('nav:reports')}>{!isIos() && <Button onClick={() => void printPage()}><Printer size={16} />{t('Print or save as PDF')}</Button>}<Button v="primary" onClick={excel}><FileSpreadsheet size={16} />{t('Export to Excel')}</Button></PageHead>
       <div className="mb-4 hidden items-center gap-3 border-b pb-3 print:flex"><Emblem size={40} /><p lang="ar" className="font-arabic text-2xl font-bold">{APP_NAME}</p></div>
       <div className="card mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-lg border bg-surface px-4 py-3 shadow-card">
         <Tabs value={kind} onChange={(k) => { setKind(k); setAt(today()) }} items={[...['day', 'week', 'month', 'year'].map((k) => ({ value: k, label: t('span:' + k) })), { value: 'custom', label: t('Custom') }]} />

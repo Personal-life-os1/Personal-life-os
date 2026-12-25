@@ -1,4 +1,4 @@
-import { CloudDownload, CloudUpload, FolderOpen, HardDriveDownload, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react'
+import { CloudDownload, CloudUpload, FolderOpen, HardDriveDownload, RotateCcw, ShieldCheck, Smartphone, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { APP_NAME, Emblem } from '../components/brand'
 import { DataTable, PageHead } from '../components/data'
@@ -10,6 +10,7 @@ import { checkUpdate, useUpdate } from '../lib/update'
 import { loadFont, type FontInfo } from '../lib/font'
 import { errText, t } from '../lib/i18n'
 import { langDefaults, prefs, setPrefs, type Lang } from '../lib/prefs'
+import { isIos, isMac } from '../lib/phone'
 import { refresh, useApp, useData } from '../lib/store'
 import { auditText } from './dashboard'
 
@@ -54,10 +55,10 @@ export function SecurityBackup({ onReload }: { onReload: () => void }) {
       <div className="mb-4"><Tabs value={tab} onChange={setTab} items={[{ value: 'backup', label: t('Backup') }, { value: 'security', label: t('Security') }, { value: 'trash', label: t('Recently deleted') }, { value: 'log', label: t('Audit log') }]} /></div>
       {tab === 'backup' && s && <div className="grid gap-5 xl:grid-cols-2">
         <Card title={t('Local backup')}>
-          <div className="mb-3 flex flex-wrap gap-2"><Button v="primary" disabled={!!busy} onClick={() => work('create', async () => { await call('backup.create'); refresh(); toast(t('Backup created')) })}><HardDriveDownload size={16} />{busy === 'create' ? t('Working…') : t('Back up now')}</Button><Button disabled={!!busy} onClick={external}><FolderOpen size={16} />{t('Back up to a drive or folder')}</Button><Button disabled={!!busy} onClick={pick}><RotateCcw size={16} />{t('Restore from a file')}</Button></div>
+          <div className="mb-3 flex flex-wrap gap-2"><Button v="primary" disabled={!!busy} onClick={() => work('create', async () => { await call('backup.create'); refresh(); toast(t('Backup created')) })}><HardDriveDownload size={16} />{busy === 'create' ? t('Working…') : t('Back up now')}</Button>{!isIos() && <Button disabled={!!busy} onClick={external}><FolderOpen size={16} />{t('Back up to a drive or folder')}</Button>}<Button disabled={!!busy} onClick={pick}><RotateCcw size={16} />{t('Restore from a file')}</Button></div>
           <Line label={t('Automatic daily backup')}><Toggle label={t('Automatic daily backup')} checked={s.auto_backup !== '0'} onChange={(v) => set('auto_backup', v ? '1' : '0')} /></Line>
           <Line label={t('Daily backups to keep')}><div className="w-28"><Select label={t('Daily backups to keep')} value={s.backup_keep ?? '14'} onChange={(v) => set('backup_keep', v)} options={['7', '14', '30', '90'].map((x) => ({ value: x, label: digits(x) }))} /></div></Line>
-          <Line label={t('Backup folder')} hint={<bdi dir="ltr" className="break-all">{b?.folder}</bdi>}><span className="flex gap-2"><Button size="sm" onClick={async () => { const f = await pickOpen({ directory: true }); if (f) set('backup_folder', f) }}>{t('Change')}</Button>{s.backup_folder && <Button size="sm" onClick={() => set('backup_folder', '')}>{t('Use default')}</Button>}</span></Line>
+          <Line label={t('Backup folder')} hint={isIos() ? t('In the Files app: On My iPhone, then this application.') : <bdi dir="ltr" className="break-all">{b?.folder}</bdi>}><span className="flex gap-2">{!isIos() && <Button size="sm" onClick={async () => { const f = await pickOpen({ directory: true }); if (f) set('backup_folder', f) }}>{t('Change')}</Button>}{s.backup_folder && <Button size="sm" onClick={() => set('backup_folder', '')}>{t('Use default')}</Button>}</span></Line>
         </Card>
         <CloudCard s={s} busy={busy} onSync={() => work('sync', async () => { const r = await call('cloud.sync', { force: true }); refresh(); if (r.error) throw r.error; toast(t('Cloud is up to date')) })} onList={() => work('list', async () => setCloud(await call('cloud.list')))} />
         <Card className="xl:col-span-2" title={t('Backup history')}><DataTable rows={b?.items.map((x: Row) => ({ ...x, id: x.path }))} empty={<Empty text={t('No backups yet.')} />} cols={[
@@ -95,6 +96,17 @@ function CloudCard({ s, busy, onSync, onList }: { s: Row; busy: string; onSync: 
   </Card>
 }
 
+/** The iPhone version can only be built on a Mac, with Apple's own tools. */
+function IphoneCard() {
+  const { toast } = useApp()
+  const [busy, setBusy] = useState(false)
+  const go = async () => { setBusy(true); try { await (await import('@tauri-apps/api/core')).invoke('iphone_install') } catch (x) { toast(errText(x), true) } finally { setBusy(false) } }
+  return <Card title={t('On your iPhone')}>
+    <ol className="mb-4 list-decimal space-y-1.5 ps-5 text-[13.5px]">{[t('Install Xcode from the App Store and open it once.'), t('In Xcode, open Settings, then Accounts, and sign in with your Apple account.'), t('Connect the iPhone to this Mac with a cable and unlock it.'), t('Press the button below. A window opens and shows each step.')].map((x) => <li key={x}>{x}</li>)}</ol>
+    <Button v="primary" disabled={busy} onClick={go}><Smartphone size={16} />{busy ? t('Working…') : t('Install on iPhone')}</Button>
+    <p className="mt-3 text-small text-soft">{t('With a free Apple account the application works for 7 days; press this button again to renew it. Your records on the iPhone stay.')}</p>
+  </Card>
+}
 function UpdateLine({ on }: { on: boolean }) {
   const { run, toast } = useApp()
   const u = useUpdate()
@@ -134,7 +146,8 @@ export function Settings({ version }: { version: string }) {
           <Line label={t('Online exchange rates')} hint={t('When on, the Update button asks exchangerate-api.com for today’s rates. Only your ledger currency code is sent.')}><Toggle label={t('Online exchange rates')} checked={s.online_rates === '1'} onChange={(v) => run('settings.set', { online_rates: v ? '1' : '0' }).catch(() => {})} /></Line>
           <Line label={t('Ledger currency')} hint={t('Fixed when the application was set up.')}><b>{ref.book}</b></Line>
         </Card>
-        <Card title={t('About')}><UpdateLine on={s.auto_update !== '0'} /><div className="mt-4 flex items-center gap-4"><Emblem size={52} /><div><p lang="ar" className="font-arabic text-2xl font-bold">{APP_NAME}</p><p className="text-soft">{t('Self-accounting, for a good life')}</p></div></div><p className="mt-2 text-sm text-soft">{t('Version')} {cleanNumber(version)}</p></Card>
+        {isMac() && <IphoneCard />}
+        <Card title={t('About')}>{!isIos() && <UpdateLine on={s.auto_update !== '0'} />}<div className="mt-4 flex items-center gap-4"><Emblem size={52} /><div><p lang="ar" className="font-arabic text-2xl font-bold">{APP_NAME}</p><p className="text-soft">{t('Self-accounting, for a good life')}</p></div></div><p className="mt-2 text-sm text-soft">{t('Version')} {cleanNumber(version)}</p></Card>
       </div>
     </>
   )
