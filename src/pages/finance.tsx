@@ -133,9 +133,10 @@ export function SummaryCards() {
   })
   const balance = u && <Button size="sm" v="gold" className="max-w-full" onClick={() => openForm('balance', { account_id: u.id, name: u.name, currency: u.currency })}><span className="truncate leading-normal">{t('Enter the balance of {name}', { name: u.name })}</span></Button>
   const money = acts(t('New account or wallet'), 'account')
+  const why = u?.later && t('Expenses were recorded in “{name}” before money came into it, so its balance is not certain. Enter what is really in it now.', { name: u.name })
   return (
     <div className="mb-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-      <StatCard lead tone="gold" icon={Wallet} title={t('Available balance')} note={t('Money in accounts')} value={(p.money !== 0 || !u) && fig('money')} none={t('Enter how much money you have now.')} add={money.add} action={balance ?? money.action} onOpen={() => go('accounts')}>{balance}</StatCard>
+      <StatCard lead tone="gold" icon={Wallet} title={t('Available balance')} note={t('Money in accounts')} value={(p.money !== 0 || !u) && fig('money')} none={why || t('Enter how much money you have now.')} add={money.add} action={balance ?? money.action} onOpen={() => go('accounts')}>{balance && <div className="space-y-2">{why && <p className="text-small leading-relaxed text-soft">{why}</p>}{balance}</div>}</StatCard>
       <StatCard tone="good" icon={ArrowDownLeft} title={t('Income')} note={t('This month')} value={p.has_income && fig('income_month')} none={t('You have not recorded any income yet.')} {...acts(t('New income'), 'income')} onOpen={() => go('income')}><L k={t('This year')} v={p.income_year} to="reports" /></StatCard>
       <ExpenseCard any={p.has_expense} {...acts(t('New expense'), 'expense')} />
       <StatCard tone="gold" icon={Landmark} title={t('Possessions')} note={t('Everything you own')} value={p.own !== 0 && fig('own')} none={u ? t('Enter how much money you have now, and your property.') : t('You have not recorded what you own yet.')} {...acts(t('New asset'), 'asset')} onOpen={() => go('assets')}><L k={t('Property and things')} v={p.things} to="assets" /></StatCard>

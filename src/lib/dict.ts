@@ -77,6 +77,7 @@ export const dict: Record<string, [string, string]> = {
   "Look for new versions": ["د نویو نسخو لټون", "البحث عن إصدارات جديدة"],
   "You have the latest version": ["تاسو وروستۍ نسخه لرئ", "لديك أحدث إصدار"],
   "Asks GitHub for the latest version number. None of your data is sent.": ["له GitHub یوازې د وروستۍ نسخې شمېره غواړي. ستاسو هېڅ معلومات نه لېږل کېږي.", "يطلب من GitHub رقم أحدث إصدار فقط. لا يُرسل شيء من بياناتك."],
+  "Expenses were recorded in “{name}” before money came into it, so its balance is not certain. Enter what is really in it now.": ["په «{name}» کې له پیسو راتلو مخکې لګښتونه ثبت شوي، نو پاتې یې ډاډمنه نه ده. ولیکئ چې همدا اوس رښتیا څومره پیسې پکې دي.", "سُجّلت مصروفات في «{name}» قبل دخول المال إليه، لذا رصيده غير مؤكد. أدخل ما فيه فعلًا الآن."],
   "Expenses by period": ["لګښتونه د وخت له مخې", "المصروفات حسب الفترة"],
   "This week": ["دا اونۍ", "هذا الأسبوع"],
   "This month": ["دا میاشت", "هذا الشهر"],

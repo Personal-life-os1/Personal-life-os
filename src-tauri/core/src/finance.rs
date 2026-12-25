@@ -348,14 +348,19 @@ pub fn accounts(c: &Connection) -> R<Value> {
     let mut v = rows(c,
         "SELECT a.*, COALESCE((SELECT SUM(amount_minor) FROM v_entries WHERE owner_type='account' AND owner_id=a.id AND date<=?1),0) AS balance_minor,
           (SELECT COUNT(*) FROM v_entries WHERE owner_type='account' AND owner_id=a.id) AS uses,
-          EXISTS(SELECT 1 FROM transactions t WHERE t.kind='opening' AND t.ref_type='account' AND t.ref_id=a.id AND t.notes='balance' AND t.voided_at IS NULL) AS confirmed
+          EXISTS(SELECT 1 FROM transactions t WHERE t.kind='opening' AND t.ref_type='account' AND t.ref_id=a.id AND t.notes='balance' AND t.voided_at IS NULL)
+            OR EXISTS(SELECT 1 FROM app_settings WHERE key='balance_ok:'||a.id) AS confirmed,
+          NOT EXISTS(SELECT 1 FROM transactions t WHERE t.kind='opening' AND t.ref_type='account' AND t.ref_id=a.id AND t.voided_at IS NULL)
+            AND EXISTS(SELECT 1 FROM (SELECT SUM(SUM(amount_minor)) OVER (ORDER BY date) AS run FROM v_entries WHERE owner_type='account' AND owner_id=a.id AND date<=?1 GROUP BY date) WHERE run<0) AS ran_short
          FROM accounts a WHERE deleted_at IS NULL ORDER BY archived, id", &[&t])?;
     for r in &mut v {
         // Without a rate the balance is still shown in its own currency; the converted value stays empty.
         r["report_minor"] = json!(exchange(c, r.i("balance_minor")?, &r.s("currency")?, &rep, &t).ok());
         // Money in hand cannot be below zero: spending was recorded before the balance was entered.
         // Cards may be negative, and so may any account whose balance the user has confirmed.
-        r["unset"] = json!(r.i("balance_minor")? < 0 && r["type"] != "card" && !r.b("confirmed"));
+        // Income that arrives later hides the gap without closing it, so an account that never had a starting
+        // balance and once ran below zero is still waiting for its real balance.
+        r["unset"] = json!((r.i("balance_minor")? < 0 || r.b("ran_short")) && r["type"] != "card" && !r.b("confirmed"));
     }
     Ok(json!(v))
 }
@@ -378,6 +383,9 @@ pub fn set_balance(c: &Connection, a: &Value) -> R<Value> {
             Line { ledger: ledger(c, "account", id)?, cur: cur.clone(), amt: diff, base, rate },
             Line { ledger: ledger(c, "equity", OPENING)?, cur, amt: -diff, base: -base, rate },
         ])?;
+    } else {
+        // Nothing to correct: remember that the user has seen this balance and agreed with it.
+        c.execute("INSERT INTO app_settings(key,value) VALUES('balance_ok:'||?1,'1') ON CONFLICT(key) DO NOTHING", [id])?;
     }
     Ok(json!({ "id": id }))
 }

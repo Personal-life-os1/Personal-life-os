@@ -124,7 +124,7 @@ fn parts_in(c: &Connection, a: &Value, rep: &str) -> R<Value> {
     Ok(json!({
         "currency": rep, "income_month": im, "income_year": iy, "expense_month": xm, "expense_year": xy, "owed": p.owed, "lent": p.lent,
         "money": money, "goals": p.savings, "savings": p.savings + sa, "things": p.assets, "own": money + p.savings + p.assets,
-        "unset": unset.iter().map(|x| json!({"id": x["id"], "name": x["name"], "currency": x["currency"]})).collect::<Vec<_>>(),
+        "unset": unset.iter().map(|x| json!({"id": x["id"], "name": x["name"], "currency": x["currency"], "later": x["balance_minor"].as_i64() >= Some(0)})).collect::<Vec<_>>(),
         "has_income": any("SELECT COUNT(*) FROM v_entries WHERE owner_type='category' AND class='income'")?,
         "has_expense": any("SELECT COUNT(*) FROM v_entries WHERE owner_type='category' AND class='expense'")?,
         "has_savings": any("SELECT COUNT(*) FROM v_entries v WHERE owner_type='savings' OR (owner_type='account' AND owner_id IN(SELECT id FROM accounts WHERE type='savings'))")?,
@@ -233,7 +233,7 @@ pub fn report(c: &Connection, a: &Value) -> R<Value> {
         "currency": rep, "from": f, "to": t, "income": m["income"], "expense": m["expense"], "net": m.i("income")? - m.i("expense")?, "saved": m["saved"], "repaid": m["repaid"],
         "also": also(c, |cur| moved(c, &f, &t, cur))?, "prev": prev, "days": days, "largest": largest(c, &f, &t, &rep)?,
         "categories": by_category(c, &f, &t, &rep)?, "position": pos.json(sa),
-        "unset": unset.iter().map(|x| json!({"id": x["id"], "name": x["name"], "currency": x["currency"]})).collect::<Vec<_>>(),
+        "unset": unset.iter().map(|x| json!({"id": x["id"], "name": x["name"], "currency": x["currency"], "later": x["balance_minor"].as_i64() >= Some(0)})).collect::<Vec<_>>(),
         "transfers": moved_kind(c, &f, &t, &rep, "kind='transfer' AND owner_type='account' AND base_minor>0")?,
         "revaluation": moved_kind(c, &f, &t, &rep, "kind='valuation' AND owner_type='asset'")?,
         "trend": trend(c, a["months"].as_array().unwrap_or(&vec![]), &rep)?,

@@ -285,6 +285,38 @@ fn report_compares_and_explains() {
 }
 
 #[test]
+fn later_income_does_not_hide_a_missing_balance() {
+    let t = setup("SAR");
+    let parts = || t.ok("parts", json!({"month":{"from":"2026-01-01","to":"2026-01-31"},"year":{"from":"2026-01-01","to":"2026-12-31"}}));
+    let post = |k: &str, acc: i64, d: &str, cat: &str, v: &str| t.new("transactions", json!({"kind":k,"date":d,"account_id":acc,"category_id":t.cat(cat),"amount":v}));
+    let new = |n: &str| t.new("accounts", json!({"name":n,"type":"bank","currency":"SAR"}));
+    let a = new("Bank");
+    post("expense", a, "2026-01-02", "Housing", "719");
+    post("income", a, "2026-01-05", "Salary", "2000");
+    let r = parts();
+    assert_eq!((r["unset"][0]["id"].clone(), r["unset"][0]["later"].clone(), r["money"].clone()), (json!(a), json!(true), json!(0)));
+    // none of the income was spent
+    t.ok("accounts.balance", json!({"account_id":a,"balance":"2000"}));
+    let r = parts();
+    assert_eq!((r["unset"].clone(), r["money"].clone(), r["income_month"].clone(), r["expense_month"].clone()), (json!([]), json!(200000), json!(200000), json!(71900)));
+    // agreeing with the figure shown settles it as well
+    let b = new("Wallet");
+    post("expense", b, "2026-01-02", "Housing", "50");
+    post("income", b, "2026-01-03", "Salary", "80");
+    assert_eq!(parts()["unset"][0]["id"], json!(b));
+    t.ok("accounts.balance", json!({"account_id":b,"balance":"30"}));
+    assert_eq!((parts()["unset"].clone(), parts()["money"].clone()), (json!([]), json!(203000)));
+    // money first, or both on one day, or a starting balance: nothing to ask
+    let d = new("Cash");
+    post("expense", d, "2026-01-04", "Housing", "10");
+    post("income", d, "2026-01-04", "Salary", "10");
+    let e = t.acc("Opened", "SAR", "5");
+    post("expense", e, "2026-01-01", "Housing", "9");
+    post("income", e, "2026-01-02", "Salary", "10");
+    assert_eq!(parts()["unset"], json!([]));
+}
+
+#[test]
 fn planner() {
     let t = setup("USD");
     let day = today();
