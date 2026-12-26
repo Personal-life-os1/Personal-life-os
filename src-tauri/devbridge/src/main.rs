@@ -1,5 +1,5 @@
 use plos_core::{App, Kdf, SecretStore, R};
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, sync::Arc};
 
 /// Plain-file secret store. Acceptable only because this binary is a test tool.
 struct FileStore(PathBuf);
@@ -11,7 +11,9 @@ impl SecretStore for FileStore {
 fn main() {
     let dir = PathBuf::from(std::env::args().nth(1).expect("usage: plos-devbridge <data-dir> [port]"));
     let port = std::env::args().nth(2).unwrap_or("1421".into());
-    let app = App::new(dir.clone(), Box::new(FileStore(dir.join("dev-secrets"))), Kdf { mem_kib: 1024, passes: 1 });
+    let link = std::env::args().nth(3).and_then(|x| x.parse().ok()).unwrap_or(47999);
+    let app = Arc::new(App::new(dir.clone(), Box::new(FileStore(dir.join("dev-secrets"))), Kdf { mem_kib: 1024, passes: 1 }).with_port(link));
+    app.serve();
     let s = tiny_http::Server::http(format!("127.0.0.1:{port}")).unwrap();
     println!("ready on {port}");
     for mut q in s.incoming_requests() {

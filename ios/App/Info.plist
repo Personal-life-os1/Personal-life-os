@@ -36,6 +36,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>د اسنادو د انځور اخیستو لپاره / To photograph documents you store.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>د دې لپاره چې آیفون ستاسو له مک سره د کور پر Wi-Fi وصل شي / To connect this iPhone to your own Mac over your home Wi-Fi.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>د اسنادو د انځور د ټاکلو لپاره / To choose pictures of documents you store.</string>
 	<key>UILaunchScreen</key>

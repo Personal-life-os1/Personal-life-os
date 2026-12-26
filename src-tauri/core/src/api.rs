@@ -1,5 +1,5 @@
 //! Single entry point used by the desktop shell. Every write runs inside one database transaction.
-use crate::{backup::{self, Cloud}, crypto::*, db, entities, finance, life, reports, util::*};
+use crate::{backup::{self, Cloud}, crypto::*, db, entities, finance, life, link::{self, LinkMem}, reports, util::*};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, sync::{Mutex, MutexGuard}, time::Duration};
@@ -8,24 +8,31 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DEVICE: &str = "device-secret";
 const MAX_FILE: usize = 50 << 20;
 
-struct Open { c: Connection, master: Key }
-pub struct App { dir: PathBuf, backups: PathBuf, store: Box<dyn SecretStore>, kdf: Kdf, open: Mutex<Option<Open>>, cloud: Mutex<()> }
+pub(crate) struct Open { pub(crate) c: Connection, pub(crate) master: Key }
+pub struct App { pub(crate) dir: PathBuf, pub(crate) backups: PathBuf, store: Box<dyn SecretStore>, kdf: Kdf, open: Mutex<Option<Open>>, pub(crate) cloud: Mutex<()>, pub(crate) link: Mutex<LinkMem>, pub(crate) port: u16 }
 
 impl App {
     pub fn new(dir: PathBuf, store: Box<dyn SecretStore>, kdf: Kdf) -> App {
-        App { backups: dir.join("backups"), dir, store, kdf, open: Mutex::new(None), cloud: Mutex::new(()) }
+        let app = App { backups: dir.join("backups"), dir, store, kdf, open: Mutex::new(None), cloud: Mutex::new(()), link: Mutex::default(), port: link::PORT };
+        let _ = app.promote();
+        app
+    }
+    /// Tests run several copies on one computer.
+    pub fn with_port(mut self, port: u16) -> App {
+        self.port = port;
+        self
     }
     /// Keep backups in another folder unless the user chooses one, such as the folder an iPhone shows in Files.
     pub fn with_backups(mut self, folder: PathBuf) -> App {
         self.backups = folder;
         self
     }
-    fn guard(&self) -> MutexGuard<'_, Option<Open>> {
+    pub(crate) fn guard(&self) -> MutexGuard<'_, Option<Open>> {
         self.open.lock().unwrap_or_else(|p| p.into_inner())
     }
-    fn db_path(&self) -> PathBuf { self.dir.join("life.db") }
-    fn vault(&self) -> R<Vault> { Ok(serde_json::from_slice(&fs::read(self.dir.join("vault.json")).map_err(|_| e("NO_VAULT"))?)?) }
-    fn save_vault(&self, v: &Vault) -> R<()> {
+    pub(crate) fn db_path(&self) -> PathBuf { self.dir.join("life.db") }
+    pub(crate) fn vault(&self) -> R<Vault> { Ok(serde_json::from_slice(&fs::read(self.dir.join("vault.json")).map_err(|_| e("NO_VAULT"))?)?) }
+    pub(crate) fn save_vault(&self, v: &Vault) -> R<()> {
         let t = self.dir.join("vault.json.part");
         let mut f = fs::File::create(&t)?;
         f.write_all(&serde_json::to_vec_pretty(v)?)?;
@@ -33,7 +40,7 @@ impl App {
         fs::rename(t, self.dir.join("vault.json"))?;
         Ok(())
     }
-    fn device(&self) -> R<Vec<u8>> {
+    pub(crate) fn device(&self) -> R<Vec<u8>> {
         unb64(&self.store.get(DEVICE)?.ok_or_else(|| e("DEVICE_SECRET_MISSING"))?)
     }
     fn new_device(&self) -> R<Vec<u8>> {
@@ -67,8 +74,10 @@ impl App {
                 let mut g = self.guard();
                 if let Some(o) = g.as_ref() { audit(&o.c, "lock", "session", 0, "")?; }
                 *g = None;
+                *self.link_mem() = LinkMem::default();
                 Ok(json!({}))
             }
+            x if x.starts_with("link.") => self.link(cmd, a),
             "cloud.sync" | "cloud.list" | "cloud.download" => self.cloud(cmd, a),
             "rates.update" => self.update_rates(a),
             _ => {
@@ -159,6 +168,8 @@ impl App {
     // ------------------------------------------------------------ commands
 
     fn dispatch(&self, o: &mut Open, cmd: &str, a: &Value) -> R<Value> {
+        // Erasing for good happens where the main copy is.
+        if cmd == "trash.purge" && link::is_phone(&o.c) { return Err(e("LINK_COMPUTER_ONLY")); }
         match cmd {
             "font.set" => return crate::font::set(&self.dir, Path::new(&a.s("path")?)),
             "font.reset" => return crate::font::reset(&self.dir),
@@ -184,10 +195,10 @@ impl App {
             }
             "attach.delete" => {
                 let id = a.i("id")?;
-                let blob = one(&o.c, "SELECT blob FROM attachments WHERE id=?1", &[&id])?.s("blob")?;
-                o.c.execute("DELETE FROM attachments WHERE id=?1", [id])?;
-                shred(&self.dir.join("files").join(blob));
-                audit(&o.c, "delete", "attachments", id, "")?;
+                let t = o.c.transaction()?;
+                let r = link::logged(&t, cmd, a, || Ok(json!({ "blob": attach_drop(&t, id)? })))?;
+                t.commit()?;
+                shred(&self.dir.join("files").join(r.s("blob")?));
                 return Ok(json!({}));
             }
             "trash.purge" => {
@@ -239,7 +250,7 @@ impl App {
             _ => {}
         }
         let t = o.c.transaction()?;
-        let r = command(&t, cmd, a)?;
+        let r = link::logged(&t, cmd, a, || command(&t, cmd, a))?;
         t.commit()?;
         Ok(r)
     }
@@ -247,7 +258,8 @@ impl App {
     /// Housekeeping the interface requests once a minute and right after unlocking.
     fn tick(&self, o: &mut Open, a: &Value) -> R<Value> {
         let t = o.c.transaction()?;
-        let (posted, problem) = match finance::run_due(&t) { Ok(n) => (n, None), Err(x) => (0, Some(x.json())) };
+        // On a paired phone the computer records what repeats, so that it is never recorded twice.
+        let (posted, problem) = match if link::is_phone(&t) { Ok(0) } else { finance::run_due(&t) } { Ok(n) => (n, None), Err(x) => (0, Some(x.json())) };
         if problem.is_none() { t.commit()?; } else { t.rollback()?; }
         let t = o.c.transaction()?;
         let b = reports::budgets(&t, &a["month"], &a["year"]).unwrap_or_default();
@@ -271,7 +283,7 @@ impl App {
         Ok(json!({"posted": posted, "problem": problem, "new": new, "backup": backed, "backup_error": backup_error, "cloud_pending": pending > 0,
             "unread": scalar(&o.c, "SELECT COUNT(*) FROM notifications WHERE read_at IS NULL", &[])?}))
     }
-    fn backup(&self, o: &Open, folder: &Path, kind: &str) -> R<PathBuf> {
+    pub(crate) fn backup(&self, o: &Open, folder: &Path, kind: &str) -> R<PathBuf> {
         let p = backup::create(&o.c, &self.dir, folder, &o.master, &self.vault()?, kind, VERSION)?;
         let cloud = db::setting(&o.c, "cloud_enabled").as_deref() == Some("1");
         log_backup(&o.c, kind, &p, if cloud { "pending" } else { "none" })?;
@@ -287,12 +299,10 @@ impl App {
         let mut w = EncWriter::new(fs::File::create(&p)?, &subkey(&o.master, "files"), blob.as_bytes())?;
         w.write_all(&data)?;
         w.finish()?.sync_all()?;
-        let r = o.c.execute("INSERT INTO attachments(owner_type,owner_id,filename,mime,size,sha256,blob,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
-            params![a.s("owner_type")?, a.i("owner_id")?, name, a.os("mime").unwrap_or("application/octet-stream".into()), data.len() as i64, sha256_hex(&data), blob, now()]);
-        if let Err(x) = r { let _ = fs::remove_file(p); return Err(x.into()); }
-        let id = o.c.last_insert_rowid();
-        audit(&o.c, "create", "attachments", id, &name)?;
-        Ok(json!({ "id": id }))
+        let row = json!({"owner_type": a["owner_type"], "owner_id": a["owner_id"], "filename": name, "mime": a.os("mime").unwrap_or("application/octet-stream".into()), "size": data.len(), "sha256": sha256_hex(&data), "blob": blob});
+        let r = (|| { let t = o.c.transaction()?; let r = link::logged(&t, "attach.add", &row, || attach_row(&t, &row))?; t.commit()?; Ok(r) })();
+        if r.is_err() { let _ = fs::remove_file(p); }
+        r
     }
     fn read_file(&self, o: &Open, id: i64) -> R<Value> {
         let r = one(&o.c, "SELECT * FROM attachments WHERE id=?1", &[&id])?;
@@ -315,6 +325,7 @@ impl App {
     /// Replace everything with a backup. It is fully verified first and the current data is backed up.
     fn restore(&self, g: &mut Option<Open>, a: &Value) -> R<Value> {
         let o = g.as_ref().ok_or_else(|| e("LOCKED"))?;
+        if link::is_phone(&o.c) { return Err(e("LINK_COMPUTER_ONLY")); }
         if !a.b("confirm") { return Err(e("CONFIRM")); }
         let path = PathBuf::from(a.s("path")?);
         let t = Tmp::new(&self.dir)?;
@@ -325,6 +336,7 @@ impl App {
         self.swap_in(&t.0)?;
         let mut c = db::open(&self.db_path(), &subkey(&master, "database"))?;
         db::migrate(&mut c)?;
+        link::restored(&c)?;
         log_backup(&c, "pre-restore", &safety, "none")?;
         audit(&c, "restore", "backup", 0, &path.file_name().unwrap_or_default().to_string_lossy())?;
         *g = Some(Open { c, master });
@@ -346,6 +358,7 @@ impl App {
         v.set_password(&m, &pw, &self.new_device()?)?;
         self.save_vault(&v)?;
         let o = self.start(m, &v)?;
+        link::restored(&o.c)?;
         audit(&o.c, "restore", "backup", 0, "new device")?;
         *g = Some(o);
         Ok(info)
@@ -359,7 +372,9 @@ impl App {
         let _ = self.store.delete(DEVICE);
         remove_db(&self.db_path());
         let _ = fs::remove_dir_all(self.dir.join("files"));
-        let _ = fs::remove_dir_all(self.dir.join("font"));
+        for x in ["font", "font-link"] { let _ = fs::remove_dir_all(self.dir.join(x)); }
+        let _ = fs::remove_file(self.dir.join("font-link.mark"));
+        self.link_forget();
         if a.b("backups") { let _ = fs::remove_dir_all(self.backups.clone()); }
         Ok(json!({}))
     }
@@ -419,7 +434,8 @@ impl App {
             let cur = r.s("code")?;
             // f64 Display never uses exponents in Rust, so the text parses exactly.
             if let Some(x) = v["rates"][&cur].as_f64().filter(|x| *x > 0.0 && cur != bk) {
-                finance::save_rate(&t, &cur, &today(), crate::money::invert(crate::money::parse_rate(&format!("{x}"))?)?, "online")?;
+                let r = crate::money::invert(crate::money::parse_rate(&format!("{x}"))?)?;
+                link::logged(&t, "rates.online", &json!({"currency": cur, "date": today(), "rate_e12": r}), || { finance::save_rate(&t, &cur, &today(), r, "online")?; Ok(json!({})) })?;
                 n += 1;
             }
         }
@@ -433,7 +449,7 @@ impl App {
 const SETTINGS: &[&str] = &["reporting_currency", "language", "theme", "calendar", "numerals", "auto_lock", "reminders", "auto_backup", "backup_keep", "backup_folder",
     "cloud_enabled", "cloud_url", "cloud_user", "cloud_pass", "online_rates", "week_start", "auto_update", "show_currencies"];
 
-fn command(c: &Connection, cmd: &str, a: &Value) -> R<Value> {
+pub(crate) fn command(c: &Connection, cmd: &str, a: &Value) -> R<Value> {
     let entity = || a.s("entity");
     match cmd {
         "list" => entities::list(c, &entity()?, a),
@@ -578,23 +594,37 @@ fn command(c: &Connection, cmd: &str, a: &Value) -> R<Value> {
     }
 }
 
+pub(crate) fn attach_row(c: &Connection, a: &Value) -> R<Value> {
+    c.execute("INSERT INTO attachments(owner_type,owner_id,filename,mime,size,sha256,blob,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
+        params![a.s("owner_type")?, a.i("owner_id")?, a.s("filename")?, a.s("mime")?, a.i("size")?, a.s("sha256")?, a.s("blob")?, now()])?;
+    let id = c.last_insert_rowid();
+    audit(c, "create", "attachments", id, &a.s("filename")?)?;
+    Ok(json!({ "id": id }))
+}
+/// Remove the record of a file. Returns the name of the stored file, to be erased once that is certain.
+pub(crate) fn attach_drop(c: &Connection, id: i64) -> R<String> {
+    let blob = one(c, "SELECT blob FROM attachments WHERE id=?1", &[&id])?.s("blob")?;
+    c.execute("DELETE FROM attachments WHERE id=?1", [id])?;
+    audit(c, "delete", "attachments", id, "")?;
+    Ok(blob)
+}
 fn stamp() -> i64 { chrono::Utc::now().timestamp() }
 fn log_backup(c: &Connection, kind: &str, p: &Path, cloud: &str) -> R<()> {
     c.execute("INSERT INTO backup_history(at,kind,path,size,status,cloud_status) VALUES(?1,?2,?3,?4,'ok',?5)", params![now(), kind, p.to_string_lossy(), fs::metadata(p).map_or(0, |m| m.len() as i64), cloud])?;
     Ok(())
 }
-fn remove_db(p: &Path) {
+pub(crate) fn remove_db(p: &Path) {
     for s in ["", "-wal", "-shm"] { let _ = fs::remove_file(format!("{}{s}", p.to_string_lossy())); }
 }
-fn shred(p: &Path) {
+pub(crate) fn shred(p: &Path) {
     if let Ok(m) = fs::metadata(p) {
         if let Ok(mut f) = fs::OpenOptions::new().write(true).open(p) { let _ = f.write_all(&vec![0u8; m.len() as usize]); let _ = f.sync_all(); }
     }
     let _ = fs::remove_file(p);
 }
 /// Working folder that disappears again whatever happens.
-struct Tmp(PathBuf);
+pub(crate) struct Tmp(pub(crate) PathBuf);
 impl Tmp {
-    fn new(d: &Path) -> R<Tmp> { let p = d.join(format!("tmp-{}", hex(&random::<6>()))); fs::create_dir_all(&p)?; Ok(Tmp(p)) }
+    pub(crate) fn new(d: &Path) -> R<Tmp> { let p = d.join(format!("tmp-{}", hex(&random::<6>()))); fs::create_dir_all(&p)?; Ok(Tmp(p)) }
 }
 impl Drop for Tmp { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }

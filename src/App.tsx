@@ -9,6 +9,7 @@ import { call, osNotify, type Row } from './lib/api'
 import { fmtDate } from './lib/dates'
 import { digits } from './lib/format'
 import { loadFont } from './lib/font'
+import { keepLinked } from './lib/link'
 import { checkUpdate, installUpdate, restartUpdate, useUpdate } from './lib/update'
 import { errText, t } from './lib/i18n'
 import { applyPrefs, isDark, isRtl, langDefaults, onPrefs, prefs, setPrefs, type Prefs } from './lib/prefs'
@@ -160,6 +161,7 @@ function Background({ onLock }: { onLock: () => void }) {
     const i = setInterval(work, 60000)
     return () => { on = false; clearInterval(i) }
   }, [toast])
+  useEffect(keepLinked, [])
   const mins = +(s?.auto_lock ?? 10)
   useEffect(() => {
     const f = () => { last.current = Date.now() }

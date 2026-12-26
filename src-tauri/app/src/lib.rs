@@ -100,7 +100,11 @@ pub fn run() {
             let engine = App::new(dir, Box::new(Os), Kdf::default());
             // The iPhone gives the application a new folder with every version, so nothing may remember a full path.
             let engine = if cfg!(mobile) { engine.with_backups(app.path().document_dir()?.join("Backups")) } else { engine };
-            app.manage(Arc::new(engine));
+            let engine = Arc::new(engine);
+            // The computer answers a paired iPhone. Nothing listens until one is being connected.
+            #[cfg(desktop)]
+            engine.serve();
+            app.manage(engine);
             Ok(())
         })
         .build(tauri::generate_context!())

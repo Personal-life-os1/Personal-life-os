@@ -13,6 +13,7 @@ import { langDefaults, prefs, setPrefs, type Lang } from '../lib/prefs'
 import { isIos, isMac } from '../lib/phone'
 import { refresh, useApp, useData } from '../lib/store'
 import { auditText } from './dashboard'
+import { LinkCard } from './link'
 
 const Line = ({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) => (
   <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b py-3.5 last:border-0"><div className="min-w-0 flex-1 basis-52"><p className="font-medium">{label}</p>{hint && <p className="text-sm text-soft">{hint}</p>}</div>{children}</div>
@@ -119,7 +120,7 @@ function FontLine() {
   const show = () => loadFont().then(setF)
   useEffect(() => { void show().catch(() => {}) }, [])
   const act = async (cmd: string, a: Row = {}) => { try { await call(cmd, a); await show(); toast(t('Saved')) } catch (x) { toast(errText(x), true) } }
-  return <Line label={t('Pashto and Arabic font')} hint={!f ? '' : f.source ? <>{f.source === 'system' ? t('Found on this computer:') : t('Chosen by you:')} <bdi dir="ltr">{f.names.join(', ')}</bdi></> : t('Bahij Mitra was not found on this computer. Install it, or choose its file here.')}>
+  return <Line label={t('Pashto and Arabic font')} hint={!f ? '' : f.source ? <>{f.source === 'system' ? t('Found on this computer:') : f.source === 'linked' ? t('Brought from your computer:') : t('Chosen by you:')} <bdi dir="ltr">{f.names.join(', ')}</bdi></> : t('Bahij Mitra was not found on this computer. Install it, or choose its file here.')}>
     <span className="flex gap-2"><Button size="sm" onClick={async () => { const path = await pickOpen({ ext: ['ttf', 'otf'] }); if (path) await act('font.set', { path }) }}>{t('Choose a font file')}</Button>{f?.source === 'chosen' && <Button size="sm" onClick={() => act('font.reset')}>{t('Remove')}</Button>}</span></Line>
 }
 
@@ -146,6 +147,7 @@ export function Settings({ version }: { version: string }) {
           <Line label={t('Online exchange rates')} hint={t('When on, the Update button asks exchangerate-api.com for today’s rates. Only your ledger currency code is sent.')}><Toggle label={t('Online exchange rates')} checked={s.online_rates === '1'} onChange={(v) => run('settings.set', { online_rates: v ? '1' : '0' }).catch(() => {})} /></Line>
           <Line label={t('Ledger currency')} hint={t('Fixed when the application was set up.')}><b>{ref.book}</b></Line>
         </Card>
+        <LinkCard />
         {isMac() && <IphoneCard />}
         <Card title={t('About')}>{!isIos() && <UpdateLine on={s.auto_update !== '0'} />}<div className="mt-4 flex items-center gap-4"><Emblem size={52} /><div><p lang="ar" className="font-arabic text-2xl font-bold">{APP_NAME}</p><p className="text-soft">{t('Self-accounting, for a good life')}</p></div></div><p className="mt-2 text-sm text-soft">{t('Version')} {cleanNumber(version)}</p></Card>
       </div>

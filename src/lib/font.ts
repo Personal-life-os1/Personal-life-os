@@ -1,6 +1,6 @@
 import { call, type Row } from './api'
 
-export type FontInfo = { source: 'chosen' | 'system' | null; names: string[] }
+export type FontInfo = { source: 'chosen' | 'linked' | 'system' | null; names: string[] }
 const SAMPLE = 'زما ژوند زما په واک کې دی ښه پښتو ګړنګ ۱۲۳۴'
 const width = (family: string) => {
   const c = document.createElement('canvas').getContext('2d')!

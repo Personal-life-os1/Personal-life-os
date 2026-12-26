@@ -1,6 +1,6 @@
 [package]
 name = "plos-core"
-version = "0.9.1"
+version = "0.10.0"
 edition = "2021"
 description = "Personal Life OS engine: encrypted storage, double-entry ledger, backups. No UI dependencies."
 
@@ -17,7 +17,11 @@ zeroize = "1"
 base64 = "0.22"
 tar = { version = "0.4", default-features = false }
 rust_xlsxwriter = "0.90"
+spake2 = "0.4"
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

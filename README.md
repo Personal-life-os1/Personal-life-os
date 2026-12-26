@@ -61,4 +61,12 @@ npm run test:e2e      # the real interface against the real engine
 
 ## iPhone
 
-`ios/` holds the Xcode project of the iPhone application. It uses the same engine and interface; below 640 px the interface switches to a phone layout. On a Mac with the full Xcode, use **Settings, On your iPhone, Install on iPhone**, or run `ios/install-iphone.sh`. The signing team is read from Xcode on that Mac and never stored in the repository. The two applications do not exchange records yet; a backup made on one can be restored on the other with its recovery code.
+`ios/` holds the Xcode project of the iPhone application. It uses the same engine and interface; below 640 px the interface switches to a phone layout. On a Mac with the full Xcode, use **Settings, On your iPhone, Install on iPhone**, or run `ios/install-iphone.sh`. The signing team is read from Xcode on that Mac and never stored in the repository.
+
+### Computer and iPhone together
+
+**Settings, Computer and iPhone together** pairs the two with a one-time code of 16 digits (`src-tauri/core/src/link.rs`). They talk directly over the local network on TCP port 47625, and only while the application on the computer is open and unlocked. No server is involved.
+
+- The code is turned into keys with SPAKE2, so it cannot be guessed from recorded traffic; it dies after five wrong tries or ten minutes. Everything after that is encrypted with XChaCha20-Poly1305 under fresh keys for every meeting.
+- The computer holds the main copy. The phone logs each change in the same database transaction as the change, the computer performs the logged commands on its own data, exactly once, and returns its database. Changes made on both sides while apart are kept; one that can no longer be made is reported, and the phone keeps a backup from before.
+- Language, theme, automatic lock and backup settings belong to each device. The Arabic-script font in use on the computer is copied to the paired phone; it is never part of this repository.

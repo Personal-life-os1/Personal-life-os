@@ -3,7 +3,7 @@ use rusqlite::{functions::FunctionFlags, Connection};
 use std::path::Path;
 
 /// Ordered migrations. Never edit one that has shipped; append a new one.
-const MIGRATIONS: &[&str] = &[include_str!("schema_v1.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("schema_v1.sql"), include_str!("schema_v2.sql")];
 pub fn latest() -> i64 {
     MIGRATIONS.len() as i64
 }

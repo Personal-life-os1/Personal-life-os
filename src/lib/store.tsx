@@ -81,7 +81,7 @@ export function AppProvider({ value, children }: { value: Omit<Ctx, 'run' | 'toa
           <div key={x.id} className={`rise pointer-events-auto flex max-w-lg items-center gap-3 rounded-md border bg-surface px-4 py-2.5 text-[13.5px] text-ink shadow-float ${x.bad ? 'border-bad/40' : ''}`}>
             {x.bad ? <CircleAlert size={18} className="shrink-0 text-bad" /> : <CircleCheck size={18} className="shrink-0 text-good" />}
             <span>{x.text}</span>
-            {x.undo && <button className="font-semibold text-goldink hover:underline" onClick={() => { x.undo!(); setToasts((y) => y.filter((z) => z.id !== x.id)) }}>{t('Undo')}</button>}
+            {x.undo && <button data-undo className="font-semibold text-goldink hover:underline" onClick={() => { x.undo!(); setToasts((y) => y.filter((z) => z.id !== x.id)) }}>{t('Undo')}</button>}
           </div>
         ))}
       </div>

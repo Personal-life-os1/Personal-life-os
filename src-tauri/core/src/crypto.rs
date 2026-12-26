@@ -79,14 +79,14 @@ fn stretch(secret: &str, salt: &[u8], k: Kdf, extra: &[u8]) -> R<Key> {
     Ok(Zeroizing::new(h.finalize().into()))
 }
 
-fn seal(key: &Key, data: &[u8]) -> R<String> {
+pub(crate) fn seal(key: &Key, data: &[u8]) -> R<String> {
     let n: [u8; 24] = random();
     let ct = XChaCha20Poly1305::new(key.as_slice().into())
         .encrypt(XNonce::from_slice(&n), data)
         .map_err(|_| e("CRYPTO"))?;
     Ok(b64(&[n.as_slice(), &ct].concat()))
 }
-fn unseal(key: &Key, s: &str) -> R<Vec<u8>> {
+pub(crate) fn unseal(key: &Key, s: &str) -> R<Vec<u8>> {
     let b = unb64(s)?;
     if b.len() < 40 {
         return Err(e("CRYPTO"));
@@ -94,6 +94,14 @@ fn unseal(key: &Key, s: &str) -> R<Vec<u8>> {
     XChaCha20Poly1305::new(key.as_slice().into())
         .decrypt(XNonce::from_slice(&b[..24]), &b[24..])
         .map_err(|_| e("CRYPTO"))
+}
+
+/// For a live connection, where both sides count the messages themselves.
+pub(crate) fn seal_with(key: &Key, nonce: &[u8; 24], data: &[u8]) -> R<Vec<u8>> {
+    XChaCha20Poly1305::new(key.as_slice().into()).encrypt(XNonce::from_slice(nonce), data).map_err(|_| e("CRYPTO"))
+}
+pub(crate) fn open_with(key: &Key, nonce: &[u8; 24], data: &[u8]) -> R<Vec<u8>> {
+    XChaCha20Poly1305::new(key.as_slice().into()).decrypt(XNonce::from_slice(nonce), data).map_err(|_| e("CRYPTO"))
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

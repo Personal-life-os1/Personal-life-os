@@ -7,6 +7,7 @@ pub mod entities;
 pub mod finance;
 pub mod font;
 pub mod life;
+pub mod link;
 pub mod money;
 pub mod reports;
 pub mod selfupdate;

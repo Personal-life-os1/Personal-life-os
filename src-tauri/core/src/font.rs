@@ -57,6 +57,9 @@ pub fn get(dir: &Path) -> Value { get_from(dir, &system_dirs()) }
 pub fn get_from(dir: &Path, system: &[PathBuf]) -> Value {
     let own = load(files_in(&dir.join("font")));
     if !own.is_empty() { return json!({"source": "chosen", "items": own}); }
+    // Then the one brought over from the paired computer.
+    let mac = load(files_in(&dir.join("font-link")));
+    if !mac.is_empty() { return json!({"source": "linked", "items": mac}); }
     let mut found = vec![];
     for d in system { search(d, 3, &mut found); }
     found.sort();
@@ -80,6 +83,26 @@ pub fn set(dir: &Path, path: &Path) -> R<Value> {
 pub fn reset(dir: &Path) -> R<Value> {
     for f in files_in(&dir.join("font")) { fs::remove_file(f)?; }
     Ok(json!({}))
+}
+
+/// The typeface of the paired computer, for this person's own phone. True if it changed.
+pub fn from_link(dir: &Path, items: &Value) -> R<bool> {
+    let d = dir.join("font-link");
+    if items.as_array().is_none_or(Vec::is_empty) || link_mark(dir) == json!(crate::crypto::sha256_hex(items.to_string().as_bytes())) { return Ok(false); }
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d)?;
+    for x in items.as_array().unwrap() {
+        let b = crate::crypto::unb64(&x.s("data")?)?;
+        if b.len() as u64 > MAX || !is_font(&b) { continue; }
+        let name = x.s("name")?.rsplit(['/', '\\']).next().unwrap_or("").to_string();
+        if name.is_empty() || name.starts_with('.') { continue; }
+        fs::write(d.join(name), b)?;
+    }
+    fs::write(dir.join("font-link.mark"), crate::crypto::sha256_hex(items.to_string().as_bytes()))?;
+    Ok(true)
+}
+pub fn link_mark(dir: &Path) -> Value {
+    json!(fs::read_to_string(dir.join("font-link.mark")).unwrap_or_default())
 }
 
 #[cfg(test)]

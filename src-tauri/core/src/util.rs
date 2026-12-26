@@ -97,11 +97,20 @@ pub fn parse_date(s: &str) -> R<NaiveDate> {
     }
     NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| ed("INVALID_DATE", s))
 }
+thread_local! { static CLOCK: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) }; }
+/// Do something as if it were `stamp`: a task ticked on the phone on Monday stays ticked on Monday.
+pub fn at_time<T>(stamp: &str, f: impl FnOnce() -> T) -> T {
+    struct Back;
+    impl Drop for Back { fn drop(&mut self) { CLOCK.with(|c| *c.borrow_mut() = None); } }
+    let _back = Back;
+    if chrono::NaiveDateTime::parse_from_str(stamp, "%Y-%m-%dT%H:%M:%S").is_ok() { CLOCK.with(|c| *c.borrow_mut() = Some(stamp.into())); }
+    f()
+}
 pub fn today() -> String {
-    Local::now().format("%Y-%m-%d").to_string()
+    now()[..10].to_string()
 }
 pub fn now() -> String {
-    Local::now().format("%Y-%m-%dT%H:%M:%S").to_string()
+    CLOCK.with(|c| c.borrow().clone()).unwrap_or_else(|| Local::now().format("%Y-%m-%dT%H:%M:%S").to_string())
 }
 pub fn add_days(d: &str, n: i64) -> R<String> {
     Ok((parse_date(d)? + Duration::days(n)).to_string())

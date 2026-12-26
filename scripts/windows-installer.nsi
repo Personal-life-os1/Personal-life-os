@@ -11,10 +11,10 @@ OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\Personal Life OS"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "0.9.1.0"
+VIProductVersion "0.10.0.0"
 VIAddVersionKey ProductName "${NAME}"
 VIAddVersionKey FileDescription "${NAME} Setup"
-VIAddVersionKey FileVersion "0.9.1"
+VIAddVersionKey FileVersion "0.10.0"
 VIAddVersionKey LegalCopyright ""
 !define MUI_ICON "..\src-tauri\app\icons\icon.ico"
 !insertmacro MUI_PAGE_DIRECTORY
@@ -38,7 +38,7 @@ Section
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
   CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "${NAME}"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.9.1"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.10.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\${NAME}.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
 SectionEnd
