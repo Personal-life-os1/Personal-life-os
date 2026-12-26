@@ -81,7 +81,7 @@ On the iPhone turn on Settings, Privacy & Security, Developer Mode. It restarts;
 fi
 
 say "5/5  جوړېږي او نصبېږي. لومړی ځل اوږد وخت نیسي / Building and installing. The first time takes long."
-xcodebuild -project ios/Muhasaba.xcodeproj -scheme Muhasaba -configuration Release -destination "id=$ID" -derivedDataPath "$W/xcode" \
+xcodebuild -quiet -project ios/Muhasaba.xcodeproj -scheme Muhasaba -configuration Release -destination "id=$ID" -derivedDataPath "$W/xcode" \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration MARKETING_VERSION="$V" build >> "$LOG" 2>&1 &
 PID=$!
 while kill -0 "$PID" 2>/dev/null; do printf '.'; sleep 5; done
