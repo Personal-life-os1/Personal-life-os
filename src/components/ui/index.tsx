@@ -5,7 +5,7 @@ import { Dialog as D, DropdownMenu as M, Popover as P, Select as S, Switch as W 
 import { useState, type ButtonHTMLAttributes, type ComponentType, type ReactNode } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { addMonths, addDays, fmtDate, monthEnd, monthStart, monthTitle, parts, today, weekday, weekdayName, weekOrder } from '../../lib/dates'
-import { digits, money } from '../../lib/format'
+import { decimals, digits, money, num } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { isRtl } from '../../lib/prefs'
 
@@ -43,9 +43,10 @@ export function Card({ title, action, children, className, body }: { title?: Rea
     </section>
   )
 }
-export const Money = ({ v, cur, sign, code = true, className }: { v?: number | null; cur: string; sign?: boolean; code?: boolean; className?: string }) => (
+/** `trim` leaves out the decimals of a whole amount, for lists that should read calmly. */
+export const Money = ({ v, cur, sign, code = true, trim, className }: { v?: number | null; cur: string; sign?: boolean; code?: boolean; trim?: boolean; className?: string }) => (
   <span className={cn('num', sign && v ? (v > 0 ? 'text-good' : 'text-bad') : '', className)}>
-    {sign && v && v > 0 ? '+' : ''}{money(v, cur)}{code && <span className="ms-1 text-[max(0.62em,11px)] font-normal text-soft">{cur}</span>}
+    {sign && v && v > 0 ? '+' : ''}{trim && v != null && v % 10 ** decimals(cur) === 0 ? num(v / 10 ** decimals(cur)) : money(v, cur)}{code && <span className="ms-1 text-[max(0.62em,11px)] font-normal text-soft">{cur}</span>}
   </span>
 )
 export type Tone = 'plain' | 'good' | 'bad' | 'warn' | 'info' | 'gold'

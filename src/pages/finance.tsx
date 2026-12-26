@@ -105,14 +105,14 @@ function useTx(extra: Row) {
 }
 
 /** The same figure in the user's other chosen currencies, side by side. */
-export function Also({ items, k }: { items: Row[]; k: string }) {
+export function Also({ items, k, trim }: { items: Row[]; k: string; trim?: boolean }) {
   const { openForm } = useApp()
   if (!items.length) return null
   return (
     <div className="mt-3 flex flex-wrap gap-y-1.5 overflow-hidden rounded-md bg-raised py-2">{items.map((x) => (
       <div key={x.currency} className="-ms-px min-w-fit flex-1 border-s px-3"><p className="text-[11px] font-medium leading-snug text-soft">{x.currency}</p>{x.missing
         ? <button className="max-w-full truncate text-[13px] font-medium text-warn underline-offset-4 hover:underline" onClick={() => openForm('rate', { currency: x.missing })}>{t('Enter the {c} rate', { c: x.currency })}</button>
-        : <p className="text-[14px] font-semibold leading-snug"><Money v={x[k]} cur={x.currency} code={false} /></p>}</div>
+        : <p className="text-[14px] font-semibold leading-snug"><Money v={x[k]} cur={x.currency} code={false} trim={trim} /></p>}</div>
     ))}</div>
   )
 }
@@ -261,54 +261,6 @@ export function Transfers() {
   const { openForm } = useApp()
   const { data, bar } = useTx({ kinds: ['transfer'] })
   return <><PageHead title={t('nav:transfers')}><Button v="primary" onClick={() => openForm('transfer')}><Plus size={16} />{t('New transfer')}</Button></PageHead><Card>{bar}<TxTable rows={data} empty={t('No transfers here. Moving money between your own accounts never counts as an expense.')} /></Card></>
-}
-
-export function Debts() {
-  const { openForm, remove, focus } = useApp()
-  const { data } = useData<Row[]>('debts')
-  const [tab, setTab] = useState('owe')
-  const [open, setOpen] = useState<number | null>(null)
-  const { data: sum, error } = useData('debts.total', { direction: tab })
-  const list = data?.filter((d) => d.direction === tab)
-  const d = data?.find((x) => x.id === open)
-  const { data: pays } = useData<Row[]>(d ? 'tx.list' : null, { ref_type: 'debt', ref_id: d?.id })
-  return (
-    <>
-      <PageHead title={t('nav:debts')}><Button onClick={() => openForm('payment', { debts: data })}><HandCoins size={16} />{t('Record a repayment')}</Button><Button v="primary" onClick={() => openForm('debt', { direction: tab })}><Plus size={16} />{t('New debt or loan')}</Button></PageHead>
-      <div className="mb-4"><Tabs value={tab} onChange={setTab} items={[{ value: 'owe', label: t('dir:owe') }, { value: 'lent', label: t('dir:lent') }]} /></div>
-      {error && <RateProblem error={error} />}
-      {sum && !!list?.length && (
-        <section aria-label={t('All debts together')} className="card mb-4 rounded-lg border bg-surface p-4 shadow-card">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-x-10 gap-y-3">
-            <div><h2 className="text-[13px] text-soft">{tab === 'owe' ? t('Total still to pay') : t('Total still to receive')}</h2><p className="text-figure font-semibold leading-tight"><Money v={sum.left} cur={sum.currency} /></p><Also items={sum.also} k="left" /></div>
-            <dl className="flex flex-wrap gap-x-10 gap-y-2">{([[t('All debts from the start'), sum.total, ''], [t('Repaid'), sum.paid, 'text-good'], ...(sum.overdue ? [[t('Overdue'), sum.overdue, 'text-bad']] : [])] as [string, number, string][]).map(([k, v, c]) => <div key={k}><dt className="text-[13px] text-soft">{k}</dt><dd className={cn('text-base font-semibold', c)}><Money v={v} cur={sum.currency} /></dd></div>)}
-              <div><dt className="text-[13px] text-soft">{t('Open debts')}</dt><dd className="text-base font-semibold">{digits(sum.open)}</dd></div></dl>
-          </div>
-          <Progress label={t('Repaid')} pct={sum.total ? (sum.paid / sum.total) * 100 : 0} />
-        </section>
-      )}
-      {list && !list.length && <Card><Empty text={tab === 'owe' ? t('You have no recorded debts.') : t('You have not recorded any money lent.')} /></Card>}
-      <div className="grid gap-5 xl:grid-cols-2">{list?.map((x) => {
-        const late = x.next_due && x.next_due < today()
-        return (
-          <Card key={x.id} className={cn(focus === x.id && 'border-gold')} title={x.counterparty} action={<span className="flex items-center gap-1">{x.outstanding_minor === 0 ? <StatusBadge status="paid">{t('Settled')}</StatusBadge> : late ? <StatusBadge status="overdue">{t('Overdue')}</StatusBadge> : null}
-            <Menu trigger={<IconButton icon={MoreHorizontal} label={t('Actions')} />} items={[{ label: t('Record a repayment'), icon: HandCoins, hidden: !x.outstanding_minor, run: () => openForm('payment', { debts: data, debt_id: x.id, principal: x.next_minor ? plain(x.next_minor, x.currency) : '' }) }, { label: t('Edit'), icon: Pencil, run: () => openForm('debt', x) }, { label: t('Delete'), icon: Trash2, danger: true, run: () => remove('debts', x.id, x.counterparty, t('Its ledger postings and repayments are removed too, so account balances will change. You can restore it from Recently deleted.')) }]} /></span>}>
-            <div className="mb-3 flex items-end justify-between gap-4"><div><p className="text-sm text-soft">{t('Outstanding')}</p><p className="text-2xl font-semibold"><Money v={x.outstanding_minor} cur={x.currency} /></p></div>
-              {x.next_due && <p className={cn('text-end text-sm', late ? 'text-bad' : 'text-soft')}>{t('Next payment')}<br /><Money v={x.next_minor} cur={x.currency} className="font-medium" /> | {fmtDate(x.next_due)}</p>}</div>
-            <Progress label={t('Repaid')} pct={(x.paid_minor / x.principal_minor) * 100} />
-            <div className="mt-2 flex justify-between text-sm text-soft"><span>{t('{p}% repaid of', { p: Math.floor((x.paid_minor / x.principal_minor) * 100) })} <Money v={x.principal_minor} cur={x.currency} /></span><button className="font-medium text-ink underline-offset-4 hover:underline" onClick={() => setOpen(x.id)}>{t('Schedule and history')}</button></div>
-          </Card>
-        )
-      })}</div>
-      {d && <Modal open wide onClose={() => setOpen(null)} title={d.counterparty}>
-        {!!d.installments.length && <><h3 className="mb-1 font-semibold">{t('Installments')}</h3><DataTable rows={d.installments} empty={null} cols={[
-          { key: 'seq', label: '#', render: (i) => digits(i.seq) }, { key: 'due_date', label: t('Due date'), render: (i) => fmtDate(i.due_date) }, { key: 'amount_minor', label: t('Amount'), end: true, render: (i) => <Money v={i.amount_minor} cur={d.currency} /> }, { key: 'paid_minor', label: t('Paid'), end: true, render: (i) => <Money v={i.paid_minor} cur={d.currency} /> },
-          { key: 'status', label: t('Status'), render: (i) => <StatusBadge status={i.status}>{t('st:' + i.status)}</StatusBadge> }]} /></>}
-        <h3 className="mb-1 mt-5 font-semibold">{t('History')}</h3><TxTable rows={pays} compactView empty={t('No transactions yet.')} />
-        {d.interest_minor > 0 && <p className="mt-3 text-soft">{t('Interest so far')}: <Money v={d.interest_minor} cur={d.currency} /></p>}
-      </Modal>}
-    </>
-  )
 }
 
 export function SavingsBudget() {

@@ -456,12 +456,18 @@ pub fn debts(c: &Connection) -> R<Value> {
 /// Totals of all debts in one direction, in the reporting currency at today's rates.
 pub fn debts_total(c: &Connection, direction: &str) -> R<Value> {
     let mut v = debts_total_in(c, direction, &crate::reports::reporting(c))?;
-    v["also"] = json!(crate::reports::also(c, |cur| debts_total_in(c, direction, cur))?);
+    v["also"] = json!(crate::reports::also(c, |cur| {
+        let mut x = debts_total_in(c, direction, cur)?;
+        x.as_object_mut().unwrap().remove("each"); // only the order of the list needs it, once
+        Ok(x)
+    })?);
     Ok(v)
 }
 fn debts_total_in(c: &Connection, direction: &str, rep: &str) -> R<Value> {
     let t = today();
+    let soon_end = add_days(&t, 30)?;
     let (mut all, mut paid, mut left, mut late, mut open) = (0, 0, 0, 0, 0);
+    let (mut soon, mut soon_n, mut each) = (0, 0, vec![]);
     for d in debts(c)?.as_array().unwrap().iter().filter(|d| d["direction"] == direction) {
         let cur = d.s("currency")?;
         let conv = |v: i64| exchange(c, v, &cur, rep, &t);
@@ -475,8 +481,15 @@ fn debts_total_in(c: &Connection, direction: &str, rep: &str) -> R<Value> {
         let overdue: i64 = if inst.is_empty() { if d.os("due_date").is_some_and(|x| x < t) { out } else { 0 } }
             else { inst.iter().filter(|i| i["status"] == "overdue").map(|i| i["amount_minor"].as_i64().unwrap() - i["paid_minor"].as_i64().unwrap()).sum() };
         late += conv(overdue)?;
+        // Due from today through the next 30 days. What is already late is counted only under `overdue`.
+        let within = |x: &str| x >= t.as_str() && x <= soon_end.as_str();
+        let due: i64 = if inst.is_empty() { if d.os("due_date").is_some_and(|x| within(&x)) { out } else { 0 } }
+            else { inst.iter().filter(|i| within(i["due_date"].as_str().unwrap())).map(|i| i["amount_minor"].as_i64().unwrap() - i["paid_minor"].as_i64().unwrap()).sum() };
+        soon += conv(due)?;
+        soon_n += (due > 0) as i64;
+        each.push(json!({"id": d["id"], "left": l}));
     }
-    Ok(json!({"currency": rep, "total": all, "paid": paid, "left": left, "overdue": late, "open": open}))
+    Ok(json!({"currency": rep, "total": all, "paid": paid, "left": left, "overdue": late, "open": open, "soon": soon, "soon_n": soon_n, "each": each}))
 }
 pub fn save_debt(c: &Connection, a: &Value) -> R<Value> {
     if a.oi("id").is_some() {

@@ -209,7 +209,9 @@ fn total_of_all_debts() {
     t.ok("debts.pay", json!({"debt_id":d,"account_id":a,"date":day,"principal":"150"}));
     let r = t.ok("debts.total", json!({"direction":"owe"}));
     assert_eq!((r["total"].clone(), r["paid"].clone(), r["left"].clone(), r["overdue"].clone(), r["open"].clone()), (json!(97500), json!(15000), json!(82500), json!(42500), json!(2)));
-    assert_eq!(r["also"], json!([{"currency":"AFN","missing":"AFN"}, {"currency":"USD","total":26000,"paid":4000,"left":22000,"overdue":1333+10000,"open":2}]));
+    assert_eq!(r["also"], json!([{"currency":"AFN","missing":"AFN"}, {"currency":"USD","total":26000,"paid":4000,"left":22000,"overdue":1333+10000,"open":2,"soon":5333,"soon_n":1}]));
+    // the second instalment falls inside the next 30 days; what is late is not counted again
+    assert_eq!((r["soon"].clone(), r["soon_n"].clone(), r["each"].as_array().unwrap().len()), (json!(20000), json!(1), 2));
     // the same figure in every chosen currency, whichever one is the main one
     let p = json!({"month":{"from":"2026-01-01","to":day},"year":{"from":"2026-01-01","to":day}});
     t.new("transactions", json!({"kind":"expense","date":day,"account_id":a,"category_id":t.cat("Housing"),"amount":"696"}));
